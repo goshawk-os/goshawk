@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""
+Goshawk OS Windows App Helper (.exe / .msi)
+Launched automatically when a user double-clicks a Windows installer or executable.
+Guides Windows switchers to native Linux versions (preinstalled or Flathub),
+deep-links directly into Discover Software Center pre-searched for
+the best Linux alternative, or runs the Windows file cleanly via Bottles.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from PyQt6.QtCore import QProcess, Qt
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+# Direct native Linux matches:
+# (filename_substrings, App Name, Note, Kind: "preinstalled"|"flatpak", Target, Search Term, Alt Chips)
+KNOWN_WINDOWS_APPS: list[tuple[tuple[str, ...], str, str, str, str, str, list[str]]] = [
+    (("brave",), "Brave Browser", "Brave Browser is already preinstalled on Goshawk OS.", "preinstalled", "brave", "brave", ["brave", "firefox", "vivaldi"]),
+    (("vlc",), "VLC Media Player", "VLC Media Player is already preinstalled on Goshawk OS.", "preinstalled", "vlc", "vlc", ["vlc", "mpv", "haruna"]),
+    (("steam",), "Steam", "Steam (with Proton gaming support) is already preinstalled on Goshawk OS.", "preinstalled", "steam", "steam", ["steam", "heroic", "lutris"]),
+    (("winword", "msword", "word", "excel", "office"), "OnlyOffice Desktop", "Install OnlyOffice Desktop (Microsoft Word & Excel compatible) natively from Flathub in 1 click.", "flatpak", "org.onlyoffice.desktopeditors", "onlyoffice", ["onlyoffice", "libreoffice"]),
+    (("notepad++", "notepadpp"), "Kate Text Editor", "Kate (a powerful multi-tab code & text editor) is already preinstalled on Goshawk OS.", "preinstalled", "kate", "notepadqq", ["notepadqq", "kate", "code"]),
+    (("7z", "7zip", "winrar", "winzip"), "Ark Archive Manager", "Ark (supporting ZIP, 7Z, and RAR archives) is already preinstalled on Goshawk OS.", "preinstalled", "ark", "peazip", ["peazip", "ark"]),
+    (("gimp",), "GIMP", "Install the official native Linux version of GIMP from Flathub in 1 click.", "flatpak", "org.gimp.GIMP", "gimp", ["gimp", "krita", "darktable"]),
+    (("krita",), "Krita", "Install the official native Linux version of Krita from Flathub in 1 click.", "flatpak", "org.kde.krita", "krita", ["krita", "gimp", "inkscape"]),
+    (("discord",), "Discord", "Discord has an official native Linux desktop app available in 1 click.", "flatpak", "com.discordapp.Discord", "discord", ["discord", "vesktop"]),
+    (("spotify",), "Spotify", "Spotify has an official native Linux desktop app available in 1 click.", "flatpak", "com.spotify.Client", "spotify", ["spotify", "strawberry"]),
+    (("chrome",), "Google Chrome", "Google Chrome has an official native Linux version available in 1 click.", "flatpak", "com.google.Chrome", "chrome", ["chrome", "chromium", "brave"]),
+    (("msedge", "microsoftedge", "edge"), "Microsoft Edge", "Microsoft Edge has an official native Linux release available in 1 click.", "flatpak", "com.microsoft.Edge", "edge", ["edge", "brave", "firefox"]),
+    (("obs", "obs-studio"), "OBS Studio", "OBS Studio has a native Linux version with NVIDIA NVENC support.", "flatpak", "com.obsproject.Studio", "obs", ["obs", "kdenlive"]),
+    (("epic", "gog", "heroic", "amazon-games"), "Heroic Games Launcher", "Play Epic Games, GOG, and Amazon Gaming natively via Heroic Games Launcher.", "flatpak", "com.heroicgameslauncher.hgl", "heroic", ["heroic", "lutris", "steam"]),
+    (("battlenet", "battle.net", "eaapp", "eadestkop", "eadesktop", "ubisoft", "uplay", "origin"), "Lutris", "Lutris is preinstalled on Goshawk OS to run Battle.net, EA App, Ubisoft Connect, and Windows game launchers cleanly.", "preinstalled", "lutris", "lutris", ["lutris", "heroic", "bottles"]),
+    (("vscode", "vsuser", "code_setup", "codesetup"), "Visual Studio Code", "Visual Studio Code has an official native Linux release.", "flatpak", "com.visualstudio.code", "code", ["code", "vscodium", "zed"]),
+    (("blender",), "Blender", "Blender runs natively (and often faster) on Linux.", "flatpak", "org.blender.Blender", "blender", ["blender", "freecad"]),
+    (("minecraft", "prism"), "Prism Launcher", "Play Minecraft natively with Prism Launcher.", "flatpak", "org.prismlauncher.PrismLauncher", "prismlauncher", ["prismlauncher", "minecraft"]),
+    (("telegram",), "Telegram Desktop", "Telegram has an official native Linux app.", "flatpak", "org.telegram.desktop", "telegram", ["telegram", "signal"]),
+    (("zoom",), "Zoom Workplace", "Zoom has an official native Linux client.", "flatpak", "us.zoom.Zoom", "zoom", ["zoom", "teams"]),
+    (("slack",), "Slack", "Slack has an official native Linux client.", "flatpak", "com.slack.Slack", "slack", ["slack", "element"]),
+    (("teams",), "Teams for Linux", "Install Teams for Linux natively in 1 click.", "flatpak", "com.github.IsmaelMartinez.teams_for_linux", "teams", ["teams", "zoom"]),
+    (("signal",), "Signal Desktop", "Signal has an official native Linux client.", "flatpak", "org.signal.Signal", "signal", ["signal", "telegram"]),
+    (("whatsapp",), "ZapZap (WhatsApp)", "Run WhatsApp natively on Goshawk OS with ZapZap.", "flatpak", "com.rtosta.zapzap", "zapzap", ["zapzap", "whatsapp"]),
+    (("bitwarden", "1password", "lastpass", "dashlane"), "Bitwarden", "Bitwarden has an official native Linux password manager app.", "flatpak", "com.bitwarden.desktop", "bitwarden", ["bitwarden", "keepassxc"]),
+    (("keepass",), "KeePassXC", "KeePassXC opens KeePass (.kdbx) databases natively on Linux.", "flatpak", "org.keepassxc.KeePassXC", "keepassxc", ["keepassxc", "bitwarden"]),
+    (("audacity",), "Audacity", "Audacity audio editor runs natively on Linux.", "flatpak", "org.audacityteam.Audacity", "audacity", ["audacity", "ardour", "lmms"]),
+    (("handbrake",), "HandBrake", "HandBrake video transcoder runs natively on Linux.", "flatpak", "fr.handbrake.ghb", "handbrake", ["handbrake", "kdenlive", "vlc"]),
+    (("onlyoffice",), "OnlyOffice Desktop", "OnlyOffice runs natively with Microsoft Office format fidelity.", "flatpak", "org.onlyoffice.desktopeditors", "onlyoffice", ["onlyoffice", "libreoffice"]),
+    (("libreoffice",), "LibreOffice", "LibreOffice runs natively on Linux with full document support.", "flatpak", "org.libreoffice.LibreOffice", "libreoffice", ["libreoffice", "onlyoffice"]),
+    (("firefox",), "Mozilla Firefox", "Firefox has an official native Linux release.", "flatpak", "org.mozilla.firefox", "firefox", ["firefox", "librewolf", "brave"]),
+    (("thunderbird", "outlook", "emclient"), "Mozilla Thunderbird", "Thunderbird email & calendar client runs natively on Linux.", "flatpak", "org.mozilla.Thunderbird", "thunderbird", ["thunderbird", "betterbird", "geary"]),
+    (("qbittorrent", "utorrent", "bittorrent", "vuze"), "qBittorrent", "qBittorrent is a fast, ad-free native torrent client for Linux.", "flatpak", "org.qbittorrent.qBittorrent", "qbittorrent", ["qbittorrent", "transmission"]),
+    (("filezilla", "winscp"), "FileZilla", "FileZilla FTP/SFTP client runs natively on Linux.", "flatpak", "org.filezillaproject.Filezilla", "filezilla", ["filezilla", "remmina"]),
+    (("obsidian", "onenote", "evernote"), "Obsidian", "Obsidian runs natively on Linux for markdown notes and knowledge bases.", "flatpak", "md.obsidian.Obsidian", "obsidian", ["obsidian", "joplin"]),
+    (("inkscape", "illustrator", "coreldraw"), "Inkscape", "Inkscape is a professional native vector graphics editor (Illustrator alternative).", "flatpak", "org.inkscape.Inkscape", "inkscape", ["inkscape", "krita", "gimp"]),
+    (("darktable", "lightroom"), "Darktable", "Darktable is a native RAW photography workflow app (Lightroom alternative).", "flatpak", "org.darktable.Darktable", "darktable", ["darktable", "rawtherapee", "gimp"]),
+    (("kdenlive", "premiere", "vegas", "filmora", "capcut", "camtasia", "aftereffects"), "Kdenlive", "Kdenlive is a full multi-track native video editor for KDE/Goshawk OS.", "flatpak", "org.kde.kdenlive", "kdenlive", ["kdenlive", "shotcut", "blender"]),
+    (("photoshop", "adobeps"), "GIMP", "GIMP is a full-featured native photo editor (Photoshop alternative) available in 1 click.", "flatpak", "org.gimp.GIMP", "gimp", ["gimp", "krita", "darktable"]),
+    (("paint.net", "paintnet", "mspaint"), "Pinta", "Pinta is a lightweight Paint.NET-style image editor for Linux.", "flatpak", "com.github.PintaProject.Pinta", "pinta", ["pinta", "krita", "gimp"]),
+    (("rustdesk", "teamviewer", "anydesk", "splashtop"), "RustDesk", "RustDesk provides fast, open-source native remote desktop access.", "flatpak", "com.rustdesk.RustDesk", "rustdesk", ["rustdesk", "remmina", "moonlight"]),
+    (("parsec", "moonlight"), "Moonlight", "Moonlight streams games and desktops at ultra-low latency natively on Linux.", "flatpak", "com.moonlight_stream.Moonlight", "moonlight", ["moonlight", "rustdesk"]),
+    (("openrgb", "icue", "synapse", "razer", "armoury"), "OpenRGB", "Control RGB lighting across motherboards, RAM, mice, and keyboards natively.", "flatpak", "org.openrgb.OpenRGB", "openrgb", ["openrgb", "solaar", "piper"]),
+    (("logitech", "ghub", "optionsplus", "solaar"), "Solaar", "Manage Logitech Unifying & Bolt wireless devices natively on Linux.", "flatpak", "io.github.pwr_solaar.solaar", "solaar", ["solaar", "piper", "openrgb"]),
+    (("hwinfo", "afterburner", "rivatuner", "taskmgr"), "Mission Center", "Windows 11-style live CPU, GPU, memory, disk, and network monitor for Linux.", "flatpak", "io.missioncenter.MissionCenter", "missioncenter", ["missioncenter", "goverlay", "cpu-x"]),
+    (("rufus", "etcher", "balena", "unetbootin"), "Impression", "Flash bootable Linux/ISO USB drives cleanly with Impression.", "flatpak", "io.gitlab.adhami3310.Impression", "impression", ["impression", "isoimagewriter"]),
+    (("flameshot", "sharex", "greenshot", "lightshot", "snagit"), "Flameshot", "Powerful screenshot & annotation tool (or use preinstalled Spectacle with Win + Shift + S).", "flatpak", "org.flameshot.Flameshot", "flameshot", ["flameshot", "ksnip"]),
+    (("acrobat", "foxit", "nitropdf"), "Okular PDF", "Okular (full PDF viewer & annotator) is already preinstalled on Goshawk OS.", "preinstalled", "okular", "pdfarranger", ["pdfarranger", "xournalpp", "okular"]),
+    (("flstudio", "ableton", "cubase", "reaper"), "LMMS", "Create beats, synths, and music natively on Linux (or search Ardour in Discover).", "flatpak", "io.lmms.LMMS", "lmms", ["lmms", "ardour", "audacity"]),
+    (("autocad", "solidworks", "fusion360", "sketchup"), "FreeCAD", "Parametric 3D CAD modeling natively on Linux.", "flatpak", "org.freecad.FreeCAD", "freecad", ["freecad", "librecad", "blender"]),
+    (("ccleaner", "bleachbit"), "BleachBit", "Clean caches and temporary files safely on Linux.", "flatpak", "org.bleachbit.BleachBit", "bleachbit", ["bleachbit", "czkawka"]),
+    (("itunes", "winamp", "foobar", "musicbee"), "Strawberry", "Feature-rich native music player & collection manager for Linux.", "flatpak", "org.strawberrymusicplayer.strawberry", "strawberry", ["strawberry", "elisa", "audacious"]),
+    (("putty", "mobaxterm", "teraterm"), "Remmina", "Remote desktop, SSH, RDP, and VNC client for Linux.", "flatpak", "org.remmina.Remmina", "remmina", ["remmina", "filezilla"]),
+    (("visio", "lucidchart"), "Draw.io", "Create flowcharts and diagrams natively on Linux.", "flatpak", "com.jgraph.drawio.desktop", "drawio", ["drawio", "inkscape"]),
+    (("postman", "insomnia"), "Postman", "API testing client natively available on Linux.", "flatpak", "com.getpostman.Postman", "postman", ["postman", "insomnia"]),
+    (("calibre",), "Calibre", "Manage e-books and e-readers natively on Linux.", "flatpak", "com.calibre_ebook.calibre", "calibre", ["calibre", "foliate"]),
+    (("retroarch",), "RetroArch", "All-in-one retro gaming frontend natively on Linux.", "flatpak", "org.libretro.RetroArch", "retroarch", ["retroarch", "lutris"]),
+]
+
+# Noise tokens stripped when guessing a clean search query from unknown .exe/.msi filenames
+FILENAME_NOISE = {
+    "setup", "installer", "install", "inst", "portable", "standalone",
+    "windows", "win", "win32", "win64", "x64", "x86", "amd64", "arm64",
+    "i386", "i686", "64bit", "32bit", "bit", "official", "full", "free",
+    "latest", "release", "stable", "beta", "alpha", "rc", "final",
+    "downloader", "webinstaller", "web", "online", "offline", "update",
+    "updater", "launcher", "client", "app", "application", "desktop",
+    "en", "us", "uk", "intl", "multilingual", "signed", "exe", "msi",
+}
+
+STYLE = """
+QMainWindow, QWidget {
+    background-color: #0b0e14;
+    color: #f1f5f9;
+    font-family: "Noto Sans", "DejaVu Sans", sans-serif;
+    font-size: 13px;
+}
+QFrame#Card {
+    background-color: #131823;
+    border: 1px solid #242d3f;
+    border-radius: 14px;
+}
+QFrame#HighlightCard {
+    background-color: #131c30;
+    border: 1px solid #3b82f6;
+    border-radius: 14px;
+}
+QLabel#Title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #ffffff;
+}
+QLabel#Section {
+    font-size: 11px;
+    font-weight: 700;
+    color: #60a5fa;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+}
+QLabel#CardTitle {
+    font-size: 15px;
+    font-weight: 700;
+    color: #f8fafc;
+}
+QLabel#Muted {
+    color: #94a3b8;
+    font-size: 12px;
+}
+QPushButton {
+    background-color: #1e2636;
+    color: #f8fafc;
+    border: 1px solid #2f3b52;
+    border-radius: 9px;
+    padding: 9px 16px;
+    font-weight: 600;
+}
+QPushButton:hover {
+    background-color: #28354d;
+    border-color: #475569;
+}
+QPushButton:disabled {
+    background-color: #151b26;
+    color: #64748b;
+}
+QPushButton#Primary {
+    background-color: #3b82f6;
+    border: 1px solid #60a5fa;
+    color: #ffffff;
+}
+QPushButton#Primary:hover {
+    background-color: #2563eb;
+}
+QProgressBar {
+    background-color: #1a2130;
+    border: 1px solid #2a3448;
+    border-radius: 6px;
+    height: 10px;
+}
+QProgressBar::chunk {
+    background-color: #3b82f6;
+    border-radius: 5px;
+}
+"""
+
+
+def detect_native_match(filename: str):
+    low = filename.lower()
+    for patterns, app_name, note, kind, target, search_term, alt_chips in KNOWN_WINDOWS_APPS:
+        for pat in patterns:
+            if pat in low:
+                return app_name, note, kind, target, search_term, alt_chips
+    return None
+
+
+def extract_clean_search_term(filename: str) -> str:
+    """Turn an arbitrary Windows installer filename like 'HandyTool_v2.4.1_x64_Setup.exe' into 'handytool'."""
+    stem = Path(filename).stem
+    # Split camelCase slightly while keeping cohesive brand names intact
+    tokens = re.split(r"[\s_\-.()+]+", stem)
+    kept: list[str] = []
+    for tok in tokens:
+        t = tok.strip()
+        if not t:
+            continue
+        low = t.lower()
+        # Drop pure numbers or version tokens like v2, 1.0, 2025, r3
+        if re.fullmatch(r"v?\d+[a-z]?|r\d+", low):
+            continue
+        if low in FILENAME_NOISE:
+            continue
+        if len(low) < 2:
+            continue
+        kept.append(t)
+        if len(kept) >= 2:
+            break
+    if kept:
+        return " ".join(kept)
+    cleaned = re.sub(r"[^a-zA-Z0-9]+", " ", stem).strip()
+    return cleaned[:32]
+
+
+def is_flatpak_installed(app_id: str) -> bool:
+    if not shutil.which("flatpak"):
+        return False
+    try:
+        out = subprocess.check_output(
+            ["flatpak", "list", "--app", "--columns=application"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=4,
+        )
+        return app_id in {line.strip() for line in out.splitlines()}
+    except Exception:
+        return False
+
+
+def launch_detached(cmd: list[str]) -> bool:
+    if not cmd:
+        return False
+    exe = cmd[0]
+    if os.path.isabs(exe):
+        if not os.path.isfile(exe):
+            return False
+    elif not shutil.which(exe):
+        return False
+    subprocess.Popen(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return True
+
+
+class ExeHelperWindow(QMainWindow):
+    def __init__(self, target_file: str) -> None:
+        super().__init__()
+        self.target_file = target_file
+        self.file_path = Path(target_file) if target_file else None
+        self.file_name = self.file_path.name if self.file_path else "Windows Program (.exe)"
+        self.match = detect_native_match(self.file_name)
+        if self.match:
+            self.search_query = self.match[4]
+            self.alt_suggestions = list(self.match[5])
+        else:
+            self.search_query = extract_clean_search_term(self.file_name)
+            self.alt_suggestions = []
+
+        self.setWindowTitle("Goshawk OS Windows App Helper")
+        self.setMinimumSize(620, 410)
+        icon = QIcon.fromTheme("apexos-exe-helper")
+        if icon.isNull():
+            for p in ("/usr/share/pixmaps/apexos-logo.svg", "/usr/share/pixmaps/apexos-welcome-icon.svg"):
+                if os.path.exists(p):
+                    icon = QIcon(p)
+                    break
+        if not icon.isNull():
+            self.setWindowIcon(icon)
+
+        self.proc = QProcess(self)
+        self.proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self.proc.finished.connect(self._on_install_finished)
+        self.pending_launch_app = ""
+
+        self._build_ui()
+        self.setStyleSheet(STYLE)
+
+    def _build_ui(self) -> None:
+        root = QWidget()
+        lay = QVBoxLayout(root)
+        lay.setContentsMargins(24, 22, 24, 22)
+        lay.setSpacing(14)
+
+        sec = QLabel("WINDOWS INSTALLER DETECTED")
+        sec.setObjectName("Section")
+        title = QLabel(f'"{self.file_name}" is built for Windows')
+        title.setObjectName("Title")
+        title.setWordWrap(True)
+        sub = QLabel(
+            "Goshawk OS can install a faster native Linux version, search Discover Software Center for the best Linux alternative, or run this Windows file safely inside Bottles."
+        )
+        sub.setObjectName("Muted")
+        sub.setWordWrap(True)
+
+        lay.addWidget(sec)
+        lay.addWidget(title)
+        lay.addWidget(sub)
+
+        # Native Linux match / best alternative card (if recognized)
+        if self.match:
+            app_name, note, kind, target, _search_term, _alt_chips = self.match
+            mcard = QFrame()
+            mcard.setObjectName("HighlightCard")
+            ml = QVBoxLayout(mcard)
+            ml.setContentsMargins(18, 16, 18, 16)
+            ml.setSpacing(8)
+
+            ms = QLabel("RECOMMENDED — NATIVE LINUX VERSION / ALTERNATIVE")
+            ms.setObjectName("Section")
+            mt = QLabel(app_name)
+            mt.setObjectName("CardTitle")
+            md = QLabel(note)
+            md.setObjectName("Muted")
+            md.setWordWrap(True)
+
+            if kind == "preinstalled":
+                btn_lbl = f"Launch {app_name}"
+                btn = QPushButton(btn_lbl)
+                btn.setObjectName("Primary")
+                btn.clicked.connect(lambda: self._launch_native(target))
+            else:
+                already = is_flatpak_installed(target)
+                btn_lbl = f"Launch {app_name}" if already else f"Install {app_name} (1-Click)"
+                btn = QPushButton(btn_lbl)
+                btn.setObjectName("Primary")
+                if already:
+                    btn.clicked.connect(lambda: self._run_flatpak_app(target))
+                else:
+                    btn.clicked.connect(lambda: self._install_flatpak(target, app_name))
+
+            self.native_btn = btn
+            mrow = QHBoxLayout()
+            mrow.setSpacing(10)
+            mrow.addWidget(btn)
+            more_btn = QPushButton("Browse More Alternatives in Discover")
+            more_btn.clicked.connect(self._open_discover_apps)
+            mrow.addWidget(more_btn)
+            mrow.addStretch()
+
+            ml.addWidget(ms)
+            ml.addWidget(mt)
+            ml.addWidget(md)
+            ml.addLayout(mrow)
+            lay.addWidget(mcard)
+        else:
+            # No direct 1-click match — highlight Discover smart alternative search
+            scard = QFrame()
+            scard.setObjectName("HighlightCard")
+            sl = QVBoxLayout(scard)
+            sl.setContentsMargins(18, 16, 18, 16)
+            sl.setSpacing(8)
+
+            ss = QLabel("RECOMMENDED — FIND A NATIVE LINUX ALTERNATIVE")
+            ss.setObjectName("Section")
+            st = QLabel("Search Discover Software Center")
+            st.setObjectName("CardTitle")
+            if self.search_query:
+                sd_txt = (
+                    f'Open Discover Software Center and automatically search Flathub & system '
+                    f'repositories for "{self.search_query}" to find a native Linux version or alternative.'
+                )
+            else:
+                sd_txt = (
+                    "Open Discover Software Center to search Flathub & system repositories "
+                    "for a native Linux alternative."
+                )
+            sd = QLabel(sd_txt)
+            sd.setObjectName("Muted")
+            sd.setWordWrap(True)
+
+            search_btn = QPushButton(
+                f'Search Discover for "{self.search_query}"'
+                if self.search_query
+                else "Search Apps in Discover"
+            )
+            search_btn.setObjectName("Primary")
+            search_btn.clicked.connect(self._open_discover_apps)
+
+            sl.addWidget(ss)
+            sl.addWidget(st)
+            sl.addWidget(sd)
+            sl.addWidget(search_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+            lay.addWidget(scard)
+
+        # Bottles card (run .exe / .msi directly)
+        bcard = QFrame()
+        bcard.setObjectName("Card")
+        bl = QVBoxLayout(bcard)
+        bl.setContentsMargins(18, 16, 18, 16)
+        bl.setSpacing(8)
+
+        bt = QLabel("Run Windows .exe / .msi File (Bottles)")
+        bt.setObjectName("CardTitle")
+        bottles_ready = is_flatpak_installed("com.usebottles.bottles") or bool(shutil.which("bottles"))
+        bd = QLabel(
+            "Bottles creates an isolated Windows environment so you can run Windows installers and apps with a simple graphical wizard."
+            if bottles_ready
+            else "Install Bottles (free, 1-click from Flathub) to run Windows .exe and .msi installers graphically without using a terminal."
+        )
+        bd.setObjectName("Muted")
+        bd.setWordWrap(True)
+
+        brow = QHBoxLayout()
+        brow.setSpacing(10)
+        self.bottles_btn = QPushButton(
+            "Open with Bottles" if bottles_ready else "Install Bottles & Run"
+        )
+        self.bottles_btn.clicked.connect(self._handle_bottles)
+
+        cc_btn = QPushButton("Open Discover Apps")
+        cc_btn.clicked.connect(self._open_discover_apps)
+
+        close_btn = QPushButton("Cancel")
+        close_btn.clicked.connect(self.close)
+
+        brow.addWidget(self.bottles_btn)
+        brow.addWidget(cc_btn)
+        brow.addStretch()
+        brow.addWidget(close_btn)
+
+        bl.addWidget(bt)
+        bl.addWidget(bd)
+        bl.addLayout(brow)
+        lay.addWidget(bcard)
+
+        self.status_lbl = QLabel("")
+        self.status_lbl.setObjectName("Muted")
+        self.progress = QProgressBar()
+        self.progress.setVisible(False)
+        self.progress.setTextVisible(False)
+
+        lay.addWidget(self.status_lbl)
+        lay.addWidget(self.progress)
+        lay.addStretch()
+
+        self.setCentralWidget(root)
+
+    def _launch_native(self, binary: str) -> None:
+        launch_detached([binary])
+        self.close()
+
+    def _run_flatpak_app(self, app_id: str) -> None:
+        launch_detached(["flatpak", "run", app_id])
+        self.close()
+
+    def _open_discover_apps(self) -> None:
+        discover = shutil.which("plasma-discover") or shutil.which("discover")
+        if discover:
+            cmd = [discover]
+            if self.search_query:
+                cmd.extend(["--search", self.search_query])
+            launch_detached(cmd)
+            self.close()
+            return
+        self.status_lbl.setText("Software Center (Discover) is not installed. Run: sudo pacman -S discover")
+
+    def _handle_bottles(self) -> None:
+        if shutil.which("bottles"):
+            args = ["bottles", self.target_file] if self.target_file else ["bottles"]
+            launch_detached(args)
+            self.close()
+            return
+        if is_flatpak_installed("com.usebottles.bottles"):
+            args = ["flatpak", "run", "com.usebottles.bottles"]
+            if self.target_file:
+                args.append(self.target_file)
+            launch_detached(args)
+            self.close()
+            return
+        self._install_flatpak("com.usebottles.bottles", "Bottles", pass_file=True)
+
+    def _install_flatpak(self, app_id: str, label: str, pass_file: bool = False) -> None:
+        if self.proc.state() != QProcess.ProcessState.NotRunning:
+            return
+        if not shutil.which("flatpak"):
+            self.status_lbl.setText("Flatpak is not available on this system.")
+            return
+        self.pending_launch_app = f"{app_id}|{'file' if pass_file else ''}"
+        self.bottles_btn.setEnabled(False)
+        if hasattr(self, "native_btn"):
+            self.native_btn.setEnabled(False)
+        self.progress.setRange(0, 0)
+        self.progress.setVisible(True)
+        self.status_lbl.setText(f"Downloading & installing {label} via Flathub...")
+
+        subprocess.run(
+            [
+                "flatpak",
+                "remote-add",
+                "--user",
+                "--if-not-exists",
+                "flathub",
+                "https://dl.flathub.org/repo/flathub.flatpakrepo",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        self.proc.start(
+            "flatpak",
+            ["install", "--user", "-y", "--noninteractive", "flathub", app_id],
+        )
+
+    def _on_install_finished(self, exit_code: int, _status: QProcess.ExitStatus) -> None:
+        self.progress.setVisible(False)
+        self.bottles_btn.setEnabled(True)
+        if hasattr(self, "native_btn"):
+            self.native_btn.setEnabled(True)
+        if exit_code == 0 and self.pending_launch_app:
+            app_id, mode = self.pending_launch_app.split("|", 1)
+            cmd = ["flatpak", "run", app_id]
+            if mode == "file" and self.target_file:
+                cmd.append(self.target_file)
+            launch_detached(cmd)
+            self.close()
+        else:
+            self.status_lbl.setText(
+                "Installation paused — check your internet connection or install from Discover Software Center."
+            )
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("Goshawk OS Windows App Helper")
+    target = sys.argv[1] if len(sys.argv) > 1 else ""
+    win = ExeHelperWindow(target)
+    win.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

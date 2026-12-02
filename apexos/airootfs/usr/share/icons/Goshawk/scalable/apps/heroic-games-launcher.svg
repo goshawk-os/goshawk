@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="herBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <path d="M 32 4.5 L 57 14 V 33 C 57 47 46 57.5 32 62.5 C 18 57.5 7 47 7 33 V 14 Z" fill="#000000" opacity="0.24"/>
+  <path d="M 32 3 L 57 12.5 V 31.5 C 57 45.5 46 56 32 61 C 18 56 7 45.5 7 31.5 V 12.5 Z" fill="url(#herBg)"/>
+  <polygon points="32,12 37,39 32,46 27,39" fill="#FFFFFF"/>
+  <rect x="20" y="38" width="24" height="5" rx="2.5" fill="#FDE047"/>
+  <rect x="29.5" y="42" width="5" height="10" rx="2" fill="#FDE047"/>
+</svg>

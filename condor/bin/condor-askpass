@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Graphical sudo askpass helper for Condor AUR installs
+unset LC_ALL
+export LANG="${LANG:-C.UTF-8}"
+export LC_CTYPE="C.UTF-8"
+
+if command -v kdialog >/dev/null 2>&1; then
+  exec kdialog --title "Condor — Authentication Required" \
+    --password "Enter your password to install this AUR package:"
+elif command -v zenity >/dev/null 2>&1; then
+  exec zenity --password --title="Condor — Authentication Required"
+fi
+exit 1

@@ -1,0 +1,12 @@
+[General]
+ColorScheme=ApexOSDark
+Name=ApexOS Dark
+
+[Icons]
+Theme=Goshawk
+
+[KDE]
+AnimationDurationFactor=0.65
+LookAndFeelPackage=org.apexos.dark
+SingleClick=false
+widgetStyle=kvantum

@@ -1,0 +1,14 @@
+[Unit]
+Description=Apply Goshawk OS Windows-Friendly Firewall Defaults (KDE Connect, mDNS, LocalSend)
+After=ufw.service network.target
+Wants=ufw.service
+ConditionPathExists=!/var/lib/apexos-firewall-defaults.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/apexos-do-update fix-firewall
+ExecStartPost=/usr/bin/touch /var/lib/apexos-firewall-defaults.done
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

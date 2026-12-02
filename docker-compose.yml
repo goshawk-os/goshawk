@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  mydesktop-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mydesktop_club
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - JWT_SECRET=change-this-to-a-secure-random-secret-key-32chars
+    volumes:
+      # Persistent SQLite database and installation lockfile
+      - ./data:/app/data
+      # Persistent uploaded full-res wallpapers and thumbnails
+      - ./uploads:/app/uploads

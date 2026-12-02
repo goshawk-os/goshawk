@@ -1,0 +1,816 @@
+#!/usr/bin/env python3
+"""Lyrebird — Standalone Music Library & Player Launcher for Goshawk OS."""
+
+from __future__ import annotations
+
+import base64
+import functools
+import http.server
+import json
+import mimetypes
+import os
+import re
+import shutil
+import signal
+import socket
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+APP_VERSION = "1.1.1"
+DEFAULT_PORT = 38421
+
+
+def resolve_base_dir() -> Path:
+    candidates = [
+        Path("/usr/local/share/lyrebird"),
+        Path(__file__).resolve().parent.parent,
+    ]
+    for p in candidates:
+        if (p / "backend" / "library.py").is_file() and (p / "web" / "index.html").is_file():
+            return p
+    return candidates[1]
+
+
+BASE_DIR = resolve_base_dir()
+BACKEND_DIR = BASE_DIR / "backend"
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from artwork import download_artwork_url, search_online_artwork  # noqa: E402
+from library import MusicLibrary  # noqa: E402
+from tagger import HAS_MUTAGEN, MIME_BY_EXT  # noqa: E402
+
+
+def detect_kde_theme() -> str:
+    kdeglobals = Path.home() / ".config" / "kdeglobals"
+    if not kdeglobals.exists():
+        return "dark"
+    try:
+        text = kdeglobals.read_text(encoding="utf-8", errors="ignore")
+        for line in text.splitlines():
+            s = line.strip()
+            if s.lower().startswith("colorscheme="):
+                val = s.split("=", 1)[1].strip().lower()
+                if "light" in val or "bright" in val or "breezeclassic" in val or val == "breeze":
+                    return "light"
+                if "dark" in val:
+                    return "dark"
+    except OSError:
+        pass
+    return "dark"
+
+
+def find_app_browser() -> list[str] | None:
+    for bin_name in (
+        "brave",
+        "brave-browser",
+        "brave-bin",
+        "chromium",
+        "google-chrome",
+        "google-chrome-stable",
+        "vivaldi",
+        "vivaldi-stable",
+        "microsoft-edge",
+        "microsoft-edge-stable",
+    ):
+        found = shutil.which(bin_name)
+        if found:
+            return [found]
+    return None
+
+
+def pick_folder_native(start_dir: str) -> str | None:
+    start = start_dir if start_dir and Path(start_dir).is_dir() else str(Path.home())
+    if shutil.which("kdialog"):
+        proc = subprocess.run(
+            ["kdialog", "--title", "Choose Music Folder — Lyrebird", "--getexistingdirectory", start],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return proc.stdout.strip() or None if proc.returncode == 0 else None
+    if shutil.which("zenity"):
+        proc = subprocess.run(
+            ["zenity", "--file-selection", "--directory", "--title=Choose Music Folder — Lyrebird", f"--filename={start}/"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return proc.stdout.strip() or None if proc.returncode == 0 else None
+    return None
+
+
+class LyrebirdHTTPHandler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".html": "text/html; charset=utf-8",
+        ".js": "application/javascript; charset=utf-8",
+        ".mjs": "application/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".ico": "image/x-icon",
+        ".woff2": "font/woff2",
+        ".json": "application/json; charset=utf-8",
+    }
+
+    library: MusicLibrary
+    last_activity: float = 0.0
+
+    def _touch_activity(self) -> None:
+        LyrebirdHTTPHandler.last_activity = time.monotonic()
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        if os.environ.get("LYREBIRD_DEBUG") == "1":
+            super().log_message(format, *args)
+
+    def _send_json(self, payload: Any, status: int = 200) -> None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(raw)
+
+    def _read_json_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length <= 0:
+            return {}
+        if length > 25 * 1024 * 1024:
+            raise ValueError("Request body too large")
+        return json.loads(self.rfile.read(length).decode("utf-8"))
+
+    def _serve_audio_stream(self, track_id: int) -> None:
+        track = self.library.get_track(track_id)
+        if not track:
+            self.send_error(404, "Track not found")
+            return
+        file_path = Path(track["path"])
+        if not file_path.is_file():
+            self.send_error(404, "Audio file missing on disk")
+            return
+
+        file_size = file_path.stat().st_size
+        ext = file_path.suffix.lower()
+        content_type = MIME_BY_EXT.get(ext) or mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+
+        range_header = self.headers.get("Range")
+        start, end, status = 0, file_size - 1, 200
+        if range_header:
+            m = re.match(r"bytes=(\d*)-(\d*)", range_header.strip())
+            if m:
+                s_str, e_str = m.group(1), m.group(2)
+                if s_str:
+                    start = int(s_str)
+                    end = int(e_str) if e_str else file_size - 1
+                elif e_str:
+                    start = max(0, file_size - int(e_str))
+                    end = file_size - 1
+                if start >= file_size or end < start:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{file_size}")
+                    self.end_headers()
+                    return
+                end = min(end, file_size - 1)
+                status = 206
+
+        length = end - start + 1
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+
+        try:
+            with file_path.open("rb") as f:
+                f.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = f.read(min(262144, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _serve_art(self, art_hash: str) -> None:
+        art_path = self.library.resolve_art_path(art_hash)
+        if not art_path:
+            self.send_error(404, "Artwork not found")
+            return
+        mime, _ = mimetypes.guess_type(art_path.name)
+        try:
+            data = art_path.read_bytes()
+        except OSError:
+            self.send_error(404, "Artwork unreadable")
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", mime or "image/jpeg")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self.do_GET()
+
+    def do_GET(self) -> None:  # noqa: N802
+        self._touch_activity()
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+
+        def qget(name: str, default: str = "") -> str:
+            vals = qs.get(name)
+            return vals[0] if vals else default
+
+        if path == "/api/ping":
+            self._send_json({"ok": True})
+            return
+        if path == "/api/health":
+            music_dir = Path.home() / "Music"
+            self._send_json(
+                {
+                    "ok": True,
+                    "app": "Lyrebird",
+                    "version": APP_VERSION,
+                    "pid": os.getpid(),
+                    "mutagen": HAS_MUTAGEN,
+                    "default_music_dir": str(music_dir) if music_dir.is_dir() else str(Path.home()),
+                    "has_native_picker": bool(shutil.which("kdialog") or shutil.which("zenity")),
+                }
+            )
+            return
+        if path == "/api/stats":
+            self._send_json(self.library.get_stats())
+            return
+        if path == "/api/folders":
+            self._send_json({"folders": self.library.get_folders()})
+            return
+        if path == "/api/scan/status":
+            self._send_json(self.library.get_scan_status())
+            return
+        if path == "/api/albums":
+            self._send_json({"albums": self.library.get_albums(q=qget("q"), artist=qget("artist"), genre=qget("genre"), lossless=qget("lossless") == "1", sort=qget("sort", "artist"))})
+            return
+        if path == "/api/artists":
+            self._send_json({"artists": self.library.get_artists(q=qget("q"), genre=qget("genre"))})
+            return
+        if path == "/api/genres":
+            self._send_json({"genres": self.library.get_genres()})
+            return
+        if path == "/api/tracks":
+            pid_raw = qget("playlist_id")
+            pid = int(pid_raw) if pid_raw.isdigit() else None
+            limit = min(5000, max(1, int(qget("limit", "2000") or "2000")))
+            offset = max(0, int(qget("offset", "0") or "0"))
+            self._send_json(
+                self.library.get_tracks(
+                    q=qget("q"), album_key=qget("album_key"), artist=qget("artist"), genre=qget("genre"),
+                    filter_mode=qget("filter"), playlist_id=pid, sort=qget("sort", "album"), limit=limit, offset=offset,
+                )
+            )
+            return
+        if path == "/api/playlists":
+            self._send_json({"playlists": self.library.get_playlists()})
+            return
+        if path == "/api/settings":
+            self._send_json(self.library.get_settings())
+            return
+        if path == "/api/artwork/auto/status":
+            self._send_json(self.library.get_auto_artwork_status())
+            return
+        if path == "/api/artwork/search":
+            results = search_online_artwork(
+                artist=qget("artist"),
+                album=qget("album"),
+                query=qget("q"),
+                include_musicbrainz=qget("mb", "1") != "0",
+            )
+            self._send_json({"results": results})
+            return
+        if path == "/api/autodj":
+            seed_raw = qget("seed")
+            seed = int(seed_raw) if seed_raw.isdigit() else None
+            exclude_ids = [int(x) for x in qget("exclude").split(",") if x.isdigit()]
+            count = min(25, max(1, int(qget("count", "8") or "8")))
+            self._send_json({"tracks": self.library.get_autodj_tracks(seed, exclude_ids, count)})
+            return
+
+        m_art = re.match(r"^/api/art/([0-9a-fA-F]+)$", path)
+        if m_art:
+            self._serve_art(m_art.group(1))
+            return
+        m_stream = re.match(r"^/api/track/(\d+)/stream$", path)
+        if m_stream:
+            self._serve_audio_stream(int(m_stream.group(1)))
+            return
+        m_lyrics = re.match(r"^/api/track/(\d+)/lyrics$", path)
+        if m_lyrics:
+            self._send_json(self.library.get_lyrics(int(m_lyrics.group(1))))
+            return
+        m_track = re.match(r"^/api/track/(\d+)$", path)
+        if m_track:
+            tr = self.library.get_track(int(m_track.group(1)))
+            self._send_json({"track": tr} if tr else {"error": "Not found"}, 200 if tr else 404)
+            return
+
+        super().do_GET()
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._touch_activity()
+        path = urllib.parse.urlparse(self.path).path
+        try:
+            body = self._read_json_body()
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+        try:
+            if path == "/api/ingest":
+                raw_target = str(body.get("path") or "").strip()
+                if not raw_target:
+                    self._send_json({"error": "Missing path"}, 400)
+                    return
+                p = Path(raw_target).expanduser()
+                if p.is_file():
+                    tr = self.library.ingest_single_file(p)
+                    self._send_json({"ok": True, "track_id": tr["id"] if tr else None})
+                    return
+                if p.is_dir():
+                    self.library.add_folder(str(p))
+                    self.library.start_scan(full_rescan=False)
+                    self._send_json({"ok": True, "track_id": None})
+                    return
+                self._send_json({"error": "Path not found"}, 404)
+                return
+            if path == "/api/pick-folder":
+                self._send_json({"path": pick_folder_native(str(body.get("start_dir") or ""))})
+                return
+            if path == "/api/folders":
+                folder = self.library.add_folder(str(body.get("path") or ""))
+                if body.get("scan", True):
+                    self.library.start_scan(full_rescan=False)
+                self._send_json({"folder": folder, "folders": self.library.get_folders()}, 201)
+                return
+            if path == "/api/scan":
+                started = self.library.start_scan(full_rescan=bool(body.get("full", False)))
+                self._send_json({"started": started, "status": self.library.get_scan_status()})
+                return
+            if path == "/api/playlists":
+                pl = self.library.create_playlist(str(body.get("name") or ""))
+                self._send_json({"playlist": pl, "playlists": self.library.get_playlists()}, 201)
+                return
+            m_pl_add = re.match(r"^/api/playlists/(\d+)/tracks$", path)
+            if m_pl_add:
+                self.library.add_tracks_to_playlist(int(m_pl_add.group(1)), [int(x) for x in (body.get("track_ids") or [])])
+                self._send_json({"ok": True, "playlists": self.library.get_playlists()})
+                return
+            m_played = re.match(r"^/api/track/(\d+)/played$", path)
+            if m_played:
+                self.library.record_play(int(m_played.group(1)))
+                self._send_json({"ok": True})
+                return
+            if path == "/api/artwork/auto":
+                started = self.library.start_auto_artwork(
+                    embed_in_files=body.get("embed_in_files") if "embed_in_files" in body else None,
+                    save_cover_file=bool(body.get("save_cover_file", True)),
+                )
+                self._send_json({"started": started, "status": self.library.get_auto_artwork_status()})
+                return
+            m_art_up = re.match(r"^/api/album/([0-9a-fA-F]+)/art$", path)
+            if m_art_up:
+                art_bytes: bytes | None = None
+                if body.get("image_url"):
+                    art_bytes = download_artwork_url(str(body["image_url"]))
+                elif body.get("image_base64"):
+                    b64 = str(body.get("image_base64") or "")
+                    if "," in b64:
+                        b64 = b64.split(",", 1)[1]
+                    art_bytes = base64.b64decode(b64)
+                if not art_bytes:
+                    raise ValueError("Missing image_base64 or image_url")
+                self._send_json(
+                    self.library.update_album_art(
+                        m_art_up.group(1),
+                        art_bytes,
+                        save_cover_file=bool(body.get("save_cover_file", True)),
+                        embed_in_files=bool(body.get("embed_in_files", True)),
+                    )
+                )
+                return
+            if path == "/api/reveal":
+                tr = self.library.get_track(int(body.get("track_id") or 0))
+                if not tr:
+                    self._send_json({"error": "Track not found"}, 404)
+                    return
+                p = Path(tr["path"])
+                if shutil.which("dolphin"):
+                    subprocess.Popen(["dolphin", "--select", str(p)], start_new_session=True)
+                else:
+                    subprocess.Popen(["xdg-open", str(p.parent)], start_new_session=True)
+                self._send_json({"ok": True})
+                return
+            self._send_json({"error": "Unknown endpoint"}, 404)
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, 400)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 500)
+
+    def do_PATCH(self) -> None:  # noqa: N802
+        self._touch_activity()
+        path = urllib.parse.urlparse(self.path).path
+        try:
+            body = self._read_json_body()
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+        try:
+            if path == "/api/settings":
+                self._send_json(self.library.update_settings(body))
+                return
+            m_rate = re.match(r"^/api/track/(\d+)/rating$", path)
+            if m_rate:
+                tr = self.library.update_rating(
+                    int(m_rate.group(1)),
+                    rating=body.get("rating") if "rating" in body else None,
+                    loved=body.get("loved") if "loved" in body else None,
+                )
+                self._send_json({"track": tr})
+                return
+            m_meta = re.match(r"^/api/track/(\d+)/meta$", path)
+            if m_meta:
+                art_bytes: bytes | None = None
+                if body.get("image_url"):
+                    art_bytes = download_artwork_url(str(body["image_url"]))
+                elif body.get("image_base64"):
+                    b64 = str(body["image_base64"])
+                    if "," in b64:
+                        b64 = b64.split(",", 1)[1]
+                    art_bytes = base64.b64decode(b64)
+                self._send_json(
+                    self.library.update_track_metadata(
+                        int(m_meta.group(1)),
+                        body,
+                        art_bytes=art_bytes,
+                        apply_art_to_album=bool(body.get("apply_art_to_album", True)),
+                        embed_art_in_album=bool(body.get("embed_art_in_album", True)),
+                    )
+                )
+                return
+            m_album_meta = re.match(r"^/api/album/([0-9a-fA-F]+)/meta$", path)
+            if m_album_meta:
+                art_bytes_alb: bytes | None = None
+                if body.get("image_url"):
+                    art_bytes_alb = download_artwork_url(str(body["image_url"]))
+                elif body.get("image_base64"):
+                    b64 = str(body["image_base64"])
+                    if "," in b64:
+                        b64 = b64.split(",", 1)[1]
+                    art_bytes_alb = base64.b64decode(b64)
+                self._send_json(
+                    self.library.update_album_metadata(
+                        m_album_meta.group(1),
+                        body,
+                        track_updates=body.get("track_updates") if isinstance(body.get("track_updates"), list) else None,
+                        art_bytes=art_bytes_alb,
+                        save_cover_file=bool(body.get("save_cover_file", True)),
+                        embed_art_in_files=bool(body.get("embed_art_in_files", True)),
+                    )
+                )
+                return
+            m_pl = re.match(r"^/api/playlists/(\d+)$", path)
+            if m_pl:
+                self.library.rename_playlist(int(m_pl.group(1)), str(body.get("name") or ""))
+                self._send_json({"ok": True, "playlists": self.library.get_playlists()})
+                return
+            self._send_json({"error": "Unknown endpoint"}, 404)
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, 400)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 500)
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        self._touch_activity()
+        path = urllib.parse.urlparse(self.path).path
+        try:
+            if path == "/api/artwork/auto":
+                self.library.stop_auto_artwork()
+                self._send_json({"ok": True, "status": self.library.get_auto_artwork_status()})
+                return
+            m_folder = re.match(r"^/api/folders/(\d+)$", path)
+            if m_folder:
+                self.library.remove_folder(int(m_folder.group(1)))
+                self._send_json({"ok": True, "folders": self.library.get_folders()})
+                return
+            m_pl_track = re.match(r"^/api/playlists/(\d+)/tracks/(\d+)$", path)
+            if m_pl_track:
+                self.library.remove_track_from_playlist(int(m_pl_track.group(1)), int(m_pl_track.group(2)))
+                self._send_json({"ok": True, "playlists": self.library.get_playlists()})
+                return
+            m_pl = re.match(r"^/api/playlists/(\d+)$", path)
+            if m_pl:
+                self.library.delete_playlist(int(m_pl.group(1)))
+                self._send_json({"ok": True, "playlists": self.library.get_playlists()})
+                return
+            self._send_json({"error": "Unknown endpoint"}, 404)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 500)
+
+
+class LocalThreadingServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def _probe_server(port: int) -> dict[str, Any] | None:
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/health", method="GET")
+        with urllib.request.urlopen(req, timeout=0.45) as resp:
+            if resp.status == 200:
+                data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, dict) and data.get("app") == "Lyrebird":
+                    return data
+    except Exception:
+        pass
+    return None
+
+
+def _find_existing_server(data_dir: Path) -> tuple[int, dict[str, Any]] | None:
+    candidates: list[int] = []
+    state_file = data_dir / "server.json"
+    if state_file.is_file():
+        try:
+            info = json.loads(state_file.read_text(encoding="utf-8"))
+            p = int(info.get("port") or 0)
+            if p > 0:
+                candidates.append(p)
+        except Exception:
+            pass
+    if DEFAULT_PORT not in candidates:
+        candidates.append(DEFAULT_PORT)
+    for port in candidates:
+        health = _probe_server(port)
+        if health:
+            return port, health
+    return None
+
+
+def _stop_pid(pid: int) -> None:
+    if pid <= 1 or pid == os.getpid():
+        return
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return
+    deadline = time.monotonic() + 2.5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return
+        time.sleep(0.1)
+
+
+def _bind_local_server(handler: Any) -> LocalThreadingServer:
+    for port in range(DEFAULT_PORT, DEFAULT_PORT + 20):
+        try:
+            return LocalThreadingServer(("127.0.0.1", port), handler)
+        except OSError:
+            continue
+    return LocalThreadingServer(("127.0.0.1", 0), handler)
+
+
+def _wait_for_port(port: int, timeout: float = 2.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.25):
+                return True
+        except OSError:
+            time.sleep(0.05)
+    return False
+
+
+def _profile_browser_running(profile_dir: Path) -> bool:
+    needles = {str(profile_dir)}
+    try:
+        needles.add(str(profile_dir.resolve()))
+    except OSError:
+        pass
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return False
+    my_pid = str(os.getpid())
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit() or entry.name == my_pid:
+            continue
+        try:
+            raw = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        if not raw:
+            continue
+        cmd = raw.decode("utf-8", errors="ignore")
+        if "crashpad" in cmd or "chrome_crashpad_handler" in cmd:
+            continue
+        if any(n in cmd for n in needles):
+            return True
+    return False
+
+
+def _build_browser_cmd(browser: list[str], url: str, profile_dir: Path) -> list[str]:
+    return [
+        *browser,
+        f"--app={url}",
+        "--class=lyrebird",
+        "--name=lyrebird",
+        f"--user-data-dir={profile_dir}",
+        "--window-size=1480,920",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-sync",
+        "--disable-background-mode",
+        "--no-restore-session-state",
+        "--proxy-bypass-list=127.0.0.1;localhost",
+        "--autoplay-policy=no-user-gesture-required",
+        "--disable-features=TranslateUI",
+    ]
+
+
+def main() -> int:
+    web_root = BASE_DIR / "web"
+    if not (web_root / "index.html").is_file():
+        print(f"Lyrebird web assets missing at {web_root}. Please run ./install.sh first.", file=sys.stderr)
+        return 1
+
+    data_dir = Path.home() / ".local" / "share" / "lyrebird"
+    cache_dir = Path.home() / ".cache" / "lyrebird"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    profile_dir = data_dir / "profile"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+
+    target_arg = next((arg for arg in sys.argv[1:] if not arg.startswith("-")), None)
+    theme = detect_kde_theme()
+    browser = find_app_browser()
+
+    # Reuse already-running current instance, or cleanly replace an older version
+    existing = _find_existing_server(data_dir)
+    if existing:
+        existing_port, health = existing
+        if health.get("version") == APP_VERSION:
+            existing_track_id: int | None = None
+            if target_arg:
+                try:
+                    payload = json.dumps({"path": target_arg}).encode("utf-8")
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{existing_port}/api/ingest",
+                        data=payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=3) as resp:
+                        res = json.loads(resp.read().decode("utf-8"))
+                        if isinstance(res.get("track_id"), int):
+                            existing_track_id = res["track_id"]
+                except Exception:
+                    pass
+            q: dict[str, str] = {"theme": theme}
+            if existing_track_id is not None:
+                q["play"] = str(existing_track_id)
+            url = f"http://127.0.0.1:{existing_port}/?{urllib.parse.urlencode(q)}"
+            if browser:
+                subprocess.Popen(_build_browser_cmd(browser, url, profile_dir), start_new_session=True)
+            else:
+                subprocess.Popen(["xdg-open", url], start_new_session=True)
+            return 0
+        # Older Lyrebird backend is still running — stop it before launching the new version
+        _stop_pid(int(health.get("pid") or 0))
+
+    library = MusicLibrary(data_dir=data_dir, cache_dir=cache_dir)
+
+    initial_track_id: int | None = None
+    if target_arg:
+        p = Path(target_arg).expanduser()
+        if p.is_file():
+            tr = library.ingest_single_file(p)
+            if tr:
+                initial_track_id = tr["id"]
+        elif p.is_dir():
+            try:
+                library.add_folder(str(p))
+                library.start_scan(full_rescan=False)
+            except Exception:
+                pass
+
+    if library.get_folders():
+        library.start_scan(full_rescan=False)
+
+    handler_cls = type("BoundLyrebirdHandler", (LyrebirdHTTPHandler,), {"library": library})
+    handler = functools.partial(handler_cls, directory=str(web_root))
+
+    server = _bind_local_server(handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    _wait_for_port(port, timeout=2.0)
+
+    state_file = data_dir / "server.json"
+    try:
+        state_file.write_text(
+            json.dumps({"port": port, "pid": os.getpid(), "version": APP_VERSION}),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+    stop_event = threading.Event()
+
+    def _handle_term(_signum: int, _frame: Any) -> None:
+        stop_event.set()
+
+    signal.signal(signal.SIGTERM, _handle_term)
+
+    query: dict[str, str] = {"theme": theme}
+    if initial_track_id is not None:
+        query["play"] = str(initial_track_id)
+    url = f"http://127.0.0.1:{port}/?{urllib.parse.urlencode(query)}"
+
+    try:
+        if browser:
+            launch_ts = time.monotonic()
+            LyrebirdHTTPHandler.last_activity = 0.0
+            proc = subprocess.Popen(_build_browser_cmd(browser, url, profile_dir))
+            while proc.poll() is None and not stop_event.is_set():
+                time.sleep(0.25)
+            if stop_event.is_set():
+                return 0
+            elapsed = time.monotonic() - launch_ts
+
+            # Chromium/Brave often hands off --app windows to an existing browser process
+            # (or launches via a wrapper script) and exits immediately. Keep the local server
+            # alive as long as the profile browser is running or the UI heartbeat is active.
+            if elapsed < 4.0 or _profile_browser_running(profile_dir):
+                grace_deadline = time.monotonic() + 20.0
+                while not stop_event.is_set():
+                    now = time.monotonic()
+                    has_heartbeat = (
+                        LyrebirdHTTPHandler.last_activity > launch_ts
+                        and (now - LyrebirdHTTPHandler.last_activity) < 25.0
+                    )
+                    browser_alive = _profile_browser_running(profile_dir)
+                    if not has_heartbeat and not browser_alive and now > grace_deadline:
+                        break
+                    # If the browser window loaded and then closed (heartbeat stopped for >25s
+                    # AND no browser process is running), exit promptly.
+                    if (
+                        LyrebirdHTTPHandler.last_activity > launch_ts
+                        and not has_heartbeat
+                        and not browser_alive
+                    ):
+                        break
+                    time.sleep(1.0)
+            return proc.returncode or 0
+
+        subprocess.Popen(["xdg-open", url], start_new_session=True)
+        print(f"Lyrebird running at {url} (press Ctrl+C to stop)")
+        while not stop_event.is_set():
+            time.sleep(0.5)
+        return 0
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        server.shutdown()
+        server.server_close()
+        try:
+            if state_file.is_file():
+                cur = json.loads(state_file.read_text(encoding="utf-8"))
+                if cur.get("pid") == os.getpid():
+                    state_file.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

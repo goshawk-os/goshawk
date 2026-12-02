@@ -1,0 +1,660 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Goshawk OS — Audited Privileged System Helper (invoked via pkexec)
+# Single Polkit-protected backend for:
+#   - Updates & Packages : check, update, update-with-backup, pkg-install, pkg-remove, clean-cache
+#   - Timeshift Restore  : timeshift-status, timeshift-list, timeshift-create, timeshift-restore,
+#                          timeshift-delete, timeshift-configure
+#   - Firewall (UFW)     : ufw-status, ufw-enable, ufw-disable, ufw-policy, ufw-rule, ufw-delete,
+#                          ufw-preset, fix-firewall
+#   - System Control     : clock-local, clock-utc, set-timezone, set-ntp, set-hostname, fix-ntfs,
+#                          service-toggle
+# ==============================================================================
+set -euo pipefail
+
+MODE="${1:-}"
+
+PROTECTED_PKGS=(
+  base base-devel glibc gcc-libs bash coreutils filesystem systemd systemd-sysvcompat
+  pacman archlinux-keyring cachyos-keyring sudo polkit dbus dbus-broker
+  linux-cachyos linux linux-firmware mkinitcpio grub efibootmgr
+  networkmanager plasma-desktop plasma-workspace kwin sddm qt6-base python python-pyqt6
+)
+
+is_protected_pkg() {
+  local candidate="$1"
+  for p in "${PROTECTED_PKGS[@]}"; do
+    if [[ "${candidate}" == "${p}" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+run_update_flow() {
+  local DO_BACKUP="$1"
+  local TOTAL_STEPS=4
+  local STEP=1
+
+  if [[ "${DO_BACKUP}" == "1" ]]; then
+    TOTAL_STEPS=5
+    echo "[STEP] ${STEP}/${TOTAL_STEPS} Creating Timeshift restore point before updating..."
+    if command -v timeshift >/dev/null 2>&1; then
+      if [[ -f /etc/timeshift/timeshift.json ]]; then
+        timeshift --create --comments "Goshawk OS Pre-Update" --scripted || \
+          echo "[INFO] Timeshift snapshot skipped (configure a backup drive in Timeshift tab first)."
+      else
+        echo "[INFO] Timeshift not configured yet — continuing safely with update."
+      fi
+    fi
+    STEP=$((STEP + 1))
+  fi
+
+  echo "[STEP] ${STEP}/${TOTAL_STEPS} Syncing package databases..."
+  pacman -Sy --noconfirm
+  STEP=$((STEP + 1))
+
+  echo "[STEP] ${STEP}/${TOTAL_STEPS} Refreshing security keyrings..."
+  KEYRINGS=()
+  pacman -Qq archlinux-keyring >/dev/null 2>&1 && KEYRINGS+=("archlinux-keyring")
+  pacman -Qq cachyos-keyring >/dev/null 2>&1 && KEYRINGS+=("cachyos-keyring")
+  if (( ${#KEYRINGS[@]} > 0 )); then
+    pacman -S --needed --noconfirm "${KEYRINGS[@]}" || true
+  fi
+  STEP=$((STEP + 1))
+
+  echo "[STEP] ${STEP}/${TOTAL_STEPS} Installing Goshawk OS system updates..."
+  KERNEL_BEFORE="$(pacman -Q linux-cachyos 2>/dev/null || true)"
+  NVIDIA_BEFORE="$(pacman -Q linux-cachyos-nvidia-open 2>/dev/null || true)"
+  pacman -Su --noconfirm
+  KERNEL_AFTER="$(pacman -Q linux-cachyos 2>/dev/null || true)"
+  NVIDIA_AFTER="$(pacman -Q linux-cachyos-nvidia-open 2>/dev/null || true)"
+  STEP=$((STEP + 1))
+
+  echo "[STEP] ${STEP}/${TOTAL_STEPS} Updating system Flatpak applications..."
+  if command -v flatpak >/dev/null 2>&1; then
+    flatpak update --system -y --noninteractive || true
+  fi
+
+  if [[ "${KERNEL_BEFORE}" != "${KERNEL_AFTER}" || "${NVIDIA_BEFORE}" != "${NVIDIA_AFTER}" ]]; then
+    echo "[REBOOT_REQUIRED] true"
+  else
+    echo "[REBOOT_REQUIRED] false"
+  fi
+  echo "[DONE] Goshawk OS is completely up to date!"
+}
+
+case "${MODE}" in
+  # ----------------------------------------------------------------------------
+  # UPDATES & PACKAGE MANAGEMENT
+  # ----------------------------------------------------------------------------
+  check)
+    echo "[STEP] Refreshing package catalog..."
+    pacman -Sy --noconfirm >/dev/null 2>&1 || true
+    UPDATES="$(pacman -Qu 2>/dev/null || true)"
+    if [[ -n "${UPDATES}" ]]; then
+      COUNT="$(printf '%s\n' "${UPDATES}" | wc -l)"
+      echo "[RESULT] SYSTEM_UPDATES=${COUNT}"
+      printf '%s\n' "${UPDATES}"
+    else
+      echo "[RESULT] SYSTEM_UPDATES=0"
+    fi
+    ;;
+
+  update)
+    run_update_flow 0
+    ;;
+
+  update-with-backup)
+    run_update_flow 1
+    ;;
+
+  pkg-install)
+    PKG="${2:-}"
+    if [[ ! "${PKG}" =~ ^[a-z0-9@._+-]{1,128}$ ]]; then
+      echo "Error: Invalid package name '${PKG}'." >&2
+      exit 1
+    fi
+    echo "[STEP] Installing ${PKG}..."
+    pacman -Sy --needed --noconfirm "${PKG}"
+    echo "[DONE] Installed ${PKG} successfully."
+    ;;
+
+  pkg-install-local)
+    RAW_PATH="${2:-}"
+    if [[ -z "${RAW_PATH}" || ! -f "${RAW_PATH}" ]]; then
+      echo "Error: Local package file not found." >&2
+      exit 1
+    fi
+    PKG_FILE="$(realpath -- "${RAW_PATH}")"
+    if [[ ! -f "${PKG_FILE}" ]]; then
+      echo "Error: Resolved package path is not a regular file." >&2
+      exit 1
+    fi
+    case "${PKG_FILE}" in
+      *.pkg.tar.zst|*.pkg.tar.xz|*.pkg.tar.gz|*.pkg.tar.bz2)
+        ;;
+      *)
+        echo "Error: Unsupported local package extension (expected .pkg.tar.zst/.xz/.gz/.bz2)." >&2
+        exit 1
+        ;;
+    esac
+    echo "[STEP] Installing local package $(basename -- "${PKG_FILE}")..."
+    pacman -U --noconfirm -- "${PKG_FILE}"
+    echo "[DONE] Installed $(basename -- "${PKG_FILE}") successfully."
+    ;;
+
+  pkg-remove)
+    PKG="${2:-}"
+    if [[ ! "${PKG}" =~ ^[a-z0-9@._+-]{1,128}$ ]]; then
+      echo "Error: Invalid package name '${PKG}'." >&2
+      exit 1
+    fi
+    if is_protected_pkg "${PKG}"; then
+      echo "Error: '${PKG}' is a protected core Goshawk OS system package and cannot be removed." >&2
+      exit 1
+    fi
+    echo "[STEP] Removing ${PKG}..."
+    pacman -Rns --noconfirm "${PKG}"
+    echo "[DONE] Removed ${PKG} successfully."
+    ;;
+
+  clean-cache)
+    echo "[STEP] Cleaning old package cache versions (keeping latest 2)..."
+    if command -v paccache >/dev/null 2>&1; then
+      paccache -rk2 || true
+      paccache -ruk0 || true
+    else
+      pacman -Sc --noconfirm || true
+    fi
+    echo "[DONE] Package cache cleaned."
+    ;;
+
+  # ----------------------------------------------------------------------------
+  # TIMESHIFT SYSTEM RESTORE
+  # ----------------------------------------------------------------------------
+  timeshift-status)
+    if [[ -f /etc/timeshift/timeshift.json ]]; then
+      cat /etc/timeshift/timeshift.json
+    else
+      echo '{}'
+    fi
+    ;;
+
+  timeshift-list)
+    if ! command -v timeshift >/dev/null 2>&1; then
+      echo "Error: timeshift is not installed." >&2
+      exit 1
+    fi
+    timeshift --list --scripted 2>&1 || true
+    ;;
+
+  timeshift-create)
+    if ! command -v timeshift >/dev/null 2>&1; then
+      echo "Error: timeshift is not installed." >&2
+      exit 1
+    fi
+    COMMENT="${2:-Goshawk OS Restore Point}"
+    COMMENT="$(printf '%s' "${COMMENT}" | tr -cd 'A-Za-z0-9 _./()-' | cut -c1-80)"
+    [[ -z "${COMMENT}" ]] && COMMENT="Goshawk OS Restore Point"
+    echo "[STEP] Creating Timeshift restore point: ${COMMENT}..."
+    timeshift --create --comments "${COMMENT}" --scripted
+    echo "[DONE] Restore point created successfully."
+    ;;
+
+  timeshift-restore)
+    if ! command -v timeshift >/dev/null 2>&1; then
+      echo "Error: timeshift is not installed." >&2
+      exit 1
+    fi
+    SNAP="${2:-}"
+    if [[ ! "${SNAP}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]]; then
+      echo "Error: Invalid snapshot name '${SNAP}'." >&2
+      exit 1
+    fi
+    echo "[STEP] Restoring system to snapshot ${SNAP}..."
+    timeshift --restore --snapshot "${SNAP}" --skip-grub --yes --scripted
+    echo "[REBOOT_REQUIRED] true"
+    echo "[DONE] Snapshot ${SNAP} restored. Restart your PC to boot into the restored state."
+    ;;
+
+  timeshift-delete)
+    if ! command -v timeshift >/dev/null 2>&1; then
+      echo "Error: timeshift is not installed." >&2
+      exit 1
+    fi
+    SNAP="${2:-}"
+    if [[ ! "${SNAP}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]]; then
+      echo "Error: Invalid snapshot name '${SNAP}'." >&2
+      exit 1
+    fi
+    echo "[STEP] Deleting snapshot ${SNAP}..."
+    timeshift --delete --snapshot "${SNAP}" --scripted
+    echo "[DONE] Deleted snapshot ${SNAP}."
+    ;;
+
+  timeshift-configure)
+    TS_MODE="${2:-rsync}"
+    DEV_UUID="${3:-}"
+    KEEP_DAILY="${4:-3}"
+    KEEP_WEEKLY="${5:-2}"
+    KEEP_BOOT="${6:-2}"
+
+    if [[ "${TS_MODE}" != "btrfs" && "${TS_MODE}" != "rsync" ]]; then
+      echo "Error: Mode must be btrfs or rsync." >&2
+      exit 1
+    fi
+    if [[ -n "${DEV_UUID}" && ! "${DEV_UUID}" =~ ^[A-Za-z0-9-]{4,64}$ ]]; then
+      echo "Error: Invalid device UUID." >&2
+      exit 1
+    fi
+    for n in "${KEEP_DAILY}" "${KEEP_WEEKLY}" "${KEEP_BOOT}"; do
+      if [[ ! "${n}" =~ ^[0-9]{1,2}$ ]]; then
+        echo "Error: Retention counts must be 0-99." >&2
+        exit 1
+      fi
+    done
+
+    BTRFS_FLAG="false"
+    [[ "${TS_MODE}" == "btrfs" ]] && BTRFS_FLAG="true"
+    SCHED_DAILY="false"
+    (( KEEP_DAILY > 0 )) && SCHED_DAILY="true"
+    SCHED_WEEKLY="false"
+    (( KEEP_WEEKLY > 0 )) && SCHED_WEEKLY="true"
+    SCHED_BOOT="false"
+    (( KEEP_BOOT > 0 )) && SCHED_BOOT="true"
+
+    mkdir -p /etc/timeshift
+    cat > /etc/timeshift/timeshift.json <<EOF
+{
+  "backup_device_uuid" : "${DEV_UUID}",
+  "parent_device_uuid" : "",
+  "do_first_run" : "false",
+  "btrfs_mode" : "${BTRFS_FLAG}",
+  "include_btrfs_home_for_backup" : "false",
+  "include_btrfs_home_for_restore" : "false",
+  "stop_cron_emails" : "true",
+  "btrfs_use_qgroup" : "true",
+  "schedule_monthly" : "false",
+  "schedule_weekly" : "${SCHED_WEEKLY}",
+  "schedule_daily" : "${SCHED_DAILY}",
+  "schedule_hourly" : "false",
+  "schedule_boot" : "${SCHED_BOOT}",
+  "count_monthly" : "1",
+  "count_weekly" : "${KEEP_WEEKLY}",
+  "count_daily" : "${KEEP_DAILY}",
+  "count_hourly" : "0",
+  "count_boot" : "${KEEP_BOOT}",
+  "snapshot_size" : "0",
+  "snapshot_count" : "0",
+  "date_format" : "%Y-%m-%d %H:%M:%S",
+  "exclude" : [
+    "/home/**",
+    "/root/**"
+  ],
+  "exclude-apps" : []
+}
+EOF
+    systemctl enable --now cronie.service >/dev/null 2>&1 || true
+    echo "[DONE] Timeshift configured (${TS_MODE^^}, Daily=${KEEP_DAILY}, Weekly=${KEEP_WEEKLY}, Boot=${KEEP_BOOT})."
+    ;;
+
+  # ----------------------------------------------------------------------------
+  # FIREWALL (UFW)
+  # ----------------------------------------------------------------------------
+  ufw-status)
+    if ! command -v ufw >/dev/null 2>&1; then
+      echo "Status: not-installed"
+      exit 0
+    fi
+    ufw status verbose 2>&1 || true
+    echo "===NUMBERED==="
+    ufw status numbered 2>&1 || true
+    ;;
+
+  ufw-enable)
+    ufw --force enable
+    systemctl enable --now ufw.service >/dev/null 2>&1 || true
+    echo "[DONE] Firewall enabled."
+    ;;
+
+  ufw-disable)
+    ufw --force disable
+    echo "[DONE] Firewall disabled."
+    ;;
+
+  ufw-policy)
+    IN_POL="${2:-deny}"
+    OUT_POL="${3:-allow}"
+    if [[ ! "${IN_POL}" =~ ^(deny|allow|reject)$ || ! "${OUT_POL}" =~ ^(deny|allow|reject)$ ]]; then
+      echo "Error: Invalid firewall default policy." >&2
+      exit 1
+    fi
+    ufw default "${IN_POL}" incoming
+    ufw default "${OUT_POL}" outgoing
+    echo "[DONE] Default policies updated (Incoming: ${IN_POL}, Outgoing: ${OUT_POL})."
+    ;;
+
+  ufw-rule)
+    ACTION="${2:-allow}"
+    PORT_SPEC="${3:-}"
+    PROTO="${4:-tcp}"
+    COMMENT="${5:-Custom Rule}"
+    if [[ ! "${ACTION}" =~ ^(allow|deny|limit)$ ]]; then
+      echo "Error: Action must be allow, deny, or limit." >&2
+      exit 1
+    fi
+    if [[ ! "${PORT_SPEC}" =~ ^[0-9]{1,5}(:[0-9]{1,5})?$ ]]; then
+      echo "Error: Port must be a number (e.g. 8080) or range (e.g. 3000:3010)." >&2
+      exit 1
+    fi
+    if [[ ! "${PROTO}" =~ ^(tcp|udp|both)$ ]]; then
+      echo "Error: Protocol must be tcp, udp, or both." >&2
+      exit 1
+    fi
+    COMMENT="$(printf '%s' "${COMMENT}" | tr -cd 'A-Za-z0-9 _./()-' | cut -c1-64)"
+    [[ -z "${COMMENT}" ]] && COMMENT="Custom Rule"
+    if [[ "${PROTO}" == "both" ]]; then
+      ufw "${ACTION}" "${PORT_SPEC}/tcp" comment "${COMMENT}"
+      ufw "${ACTION}" "${PORT_SPEC}/udp" comment "${COMMENT}"
+    else
+      ufw "${ACTION}" "${PORT_SPEC}/${PROTO}" comment "${COMMENT}"
+    fi
+    echo "[DONE] Added rule: ${ACTION^^} ${PORT_SPEC}/${PROTO} (${COMMENT})."
+    ;;
+
+  ufw-delete)
+    RULE_NUM="${2:-}"
+    if [[ ! "${RULE_NUM}" =~ ^[0-9]{1,4}$ ]]; then
+      echo "Error: Invalid rule number." >&2
+      exit 1
+    fi
+    ufw --force delete "${RULE_NUM}"
+    echo "[DONE] Deleted firewall rule #${RULE_NUM}."
+    ;;
+
+  ufw-preset)
+    PRESET="${2:-}"
+    case "${PRESET}" in
+      kdeconnect)
+        ufw allow 1714:1764/tcp comment "KDE Connect"
+        ufw allow 1714:1764/udp comment "KDE Connect"
+        ;;
+      localsend)
+        ufw allow 53317/tcp comment "LocalSend"
+        ufw allow 53317/udp comment "LocalSend"
+        ;;
+      mdns)
+        ufw allow 5353/udp comment "mDNS Wi-Fi Printers & Discovery"
+        ;;
+      steam)
+        ufw allow 27031:27036/udp comment "Steam Remote Play"
+        ufw allow 27036:27037/tcp comment "Steam Remote Play"
+        ;;
+      ssh)
+        ufw limit 22/tcp comment "SSH (Rate-Limited)"
+        ;;
+      minecraft)
+        ufw allow 25565/tcp comment "Minecraft Server"
+        ;;
+      samba)
+        ufw allow 137:138/udp comment "Samba File Sharing"
+        ufw allow 139/tcp comment "Samba File Sharing"
+        ufw allow 445/tcp comment "Samba File Sharing"
+        ;;
+      *)
+        echo "Error: Unknown firewall preset '${PRESET}'." >&2
+        exit 1
+        ;;
+    esac
+    echo "[DONE] Applied firewall preset: ${PRESET}."
+    ;;
+
+  fix-firewall)
+    if command -v ufw >/dev/null 2>&1; then
+      ufw default deny incoming >/dev/null 2>&1 || true
+      ufw default allow outgoing >/dev/null 2>&1 || true
+      ufw allow 1714:1764/tcp comment "KDE Connect" >/dev/null 2>&1 || true
+      ufw allow 1714:1764/udp comment "KDE Connect" >/dev/null 2>&1 || true
+      ufw allow 5353/udp comment "mDNS Wi-Fi Printers & Discovery" >/dev/null 2>&1 || true
+      ufw allow 53317/tcp comment "LocalSend" >/dev/null 2>&1 || true
+      ufw allow 53317/udp comment "LocalSend" >/dev/null 2>&1 || true
+      ufw --force enable >/dev/null 2>&1 || true
+      systemctl enable --now ufw.service >/dev/null 2>&1 || true
+      echo "[DONE] Firewall configured for KDE Connect, Wi-Fi printers (mDNS), and LocalSend."
+    fi
+    ;;
+
+  # ----------------------------------------------------------------------------
+  # SYSTEM CONTROL (CLOCK, TIMEZONE, HOSTNAME, NTFS, SERVICES)
+  # ----------------------------------------------------------------------------
+  clock-local)
+    timedatectl set-local-rtc 1 --adjust-system-clock
+    echo "[DONE] Hardware clock set to Local Time (Windows dual-boot compatible)."
+    ;;
+
+  clock-utc)
+    timedatectl set-local-rtc 0 --adjust-system-clock
+    echo "[DONE] Hardware clock set to standard UTC."
+    ;;
+
+  set-timezone)
+    TZ_VAL="${2:-}"
+    if [[ ! "${TZ_VAL}" =~ ^[A-Za-z0-9_/+.-]{1,64}$ ]] || [[ ! -f "/usr/share/zoneinfo/${TZ_VAL}" ]]; then
+      echo "Error: Invalid timezone '${TZ_VAL}'." >&2
+      exit 1
+    fi
+    timedatectl set-timezone "${TZ_VAL}"
+    echo "[DONE] Timezone set to ${TZ_VAL}."
+    ;;
+
+  set-ntp)
+    NTP_VAL="${2:-true}"
+    if [[ "${NTP_VAL}" != "true" && "${NTP_VAL}" != "false" ]]; then
+      echo "Error: Expected true or false." >&2
+      exit 1
+    fi
+    timedatectl set-ntp "${NTP_VAL}"
+    echo "[DONE] Automatic network time sync set to ${NTP_VAL}."
+    ;;
+
+  set-hostname)
+    NEW_HOST="${2:-}"
+    if [[ ! "${NEW_HOST}" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$ ]]; then
+      echo "Error: Hostname must contain only letters, numbers, and hyphens." >&2
+      exit 1
+    fi
+    hostnamectl set-hostname "${NEW_HOST}"
+    echo "[DONE] PC name changed to ${NEW_HOST}."
+    ;;
+
+  fix-ntfs)
+    DEV="${2:-}"
+    if [[ ! "${DEV}" =~ ^/dev/(sd[a-z]+[0-9]+|nvme[0-9]+n[0-9]+p[0-9]+|vd[a-z]+[0-9]+|mmcblk[0-9]+p[0-9]+)$ ]]; then
+      echo "Error: Invalid partition device path." >&2
+      exit 1
+    fi
+    if [[ ! -b "${DEV}" ]]; then
+      echo "Error: Partition ${DEV} does not exist." >&2
+      exit 1
+    fi
+    FSTYPE="$(lsblk -no FSTYPE "${DEV}" 2>/dev/null | head -n 1 || true)"
+    if [[ "${FSTYPE}" != "ntfs" ]]; then
+      echo "Error: ${DEV} is not an NTFS partition (detected: ${FSTYPE:-unknown})." >&2
+      exit 1
+    fi
+    if findmnt -rn "${DEV}" >/dev/null 2>&1; then
+      echo "Error: ${DEV} is currently mounted — unmount it first." >&2
+      exit 1
+    fi
+    if ! command -v ntfsfix >/dev/null 2>&1; then
+      echo "Error: ntfs-3g (ntfsfix) is not installed." >&2
+      exit 1
+    fi
+    ntfsfix -d "${DEV}"
+    echo "[DONE] Unlocked Windows NTFS partition ${DEV}. You can now open it in Dolphin."
+    ;;
+
+  service-toggle)
+    SVC="${2:-}"
+    ACT="${3:-}"
+    case "${SVC}" in
+      cups|avahi-daemon|bluetooth|ufw|scx_loader|ananicy-cpp|switcheroo-control|sshd|cronie)
+        ;;
+      *)
+        echo "Error: Service '${SVC}' is not in the managed allowlist." >&2
+        exit 1
+        ;;
+    esac
+    if [[ "${ACT}" == "enable" ]]; then
+      systemctl enable --now "${SVC}.service"
+      echo "[DONE] Enabled and started ${SVC}."
+    elif [[ "${ACT}" == "disable" ]]; then
+      systemctl disable --now "${SVC}.service"
+      echo "[DONE] Stopped and disabled ${SVC}."
+    else
+      echo "Error: Action must be enable or disable." >&2
+      exit 1
+    fi
+    ;;
+
+  set-locale)
+    LOC="${2:-}"
+    if [[ ! "${LOC}" =~ ^[A-Za-z0-9_.@-]{2,48}$ ]]; then
+      echo "Error: Invalid locale '${LOC}'." >&2
+      exit 1
+    fi
+    localectl set-locale "LANG=${LOC}"
+    echo "[DONE] System language/locale set to ${LOC} (re-login to apply everywhere)."
+    ;;
+
+  sddm-autologin)
+    USER_VAL="${2:-}"
+    mkdir -p /etc/sddm.conf.d
+    if [[ "${USER_VAL}" == "off" || -z "${USER_VAL}" ]]; then
+      rm -f /etc/sddm.conf.d/apexos-autologin.conf
+      echo "[DONE] Automatic login disabled."
+    else
+      if [[ ! "${USER_VAL}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || ! id "${USER_VAL}" >/dev/null 2>&1; then
+        echo "Error: Invalid user '${USER_VAL}'." >&2
+        exit 1
+      fi
+      cat > /etc/sddm.conf.d/apexos-autologin.conf <<EOF
+[Autologin]
+User=${USER_VAL}
+Session=plasma
+EOF
+      echo "[DONE] Automatic login enabled for ${USER_VAL}."
+    fi
+    ;;
+
+  user-add)
+    NEW_USER="${2:-}"
+    FULL_NAME="${3:-}"
+    IS_ADMIN="${4:-no}"
+    if [[ ! "${NEW_USER}" =~ ^[a-z_][a-z0-9_-]{1,31}$ ]]; then
+      echo "Error: Username must be lowercase letters, numbers, hyphens, or underscores." >&2
+      exit 1
+    fi
+    if id "${NEW_USER}" >/dev/null 2>&1; then
+      echo "Error: User '${NEW_USER}' already exists." >&2
+      exit 1
+    fi
+    FULL_NAME="$(printf '%s' "${FULL_NAME}" | tr -cd 'A-Za-z0-9 ._-' | cut -c1-64)"
+    GROUPS_ARG="video,audio,input,network"
+    [[ "${IS_ADMIN}" == "yes" ]] && GROUPS_ARG="wheel,${GROUPS_ARG}"
+    useradd -m -G "${GROUPS_ARG}" -c "${FULL_NAME:-${NEW_USER}}" -s /bin/bash "${NEW_USER}"
+    echo "[DONE] Created user '${NEW_USER}'. Set their password next."
+    ;;
+
+  user-delete)
+    DEL_USER="${2:-}"
+    if [[ ! "${DEL_USER}" =~ ^[a-z_][a-z0-9_-]{1,31}$ ]]; then
+      echo "Error: Invalid username." >&2
+      exit 1
+    fi
+    UID_NUM="$(id -u "${DEL_USER}" 2>/dev/null || echo 0)"
+    if (( UID_NUM < 1000 )); then
+      echo "Error: Cannot delete system account '${DEL_USER}'." >&2
+      exit 1
+    fi
+    userdel -r "${DEL_USER}"
+    echo "[DONE] Deleted user '${DEL_USER}'."
+    ;;
+
+  printer-discover)
+    if command -v lpinfo >/dev/null 2>&1; then
+      lpinfo -v 2>&1 || true
+    fi
+    ;;
+
+  printer-add)
+    P_NAME="${2:-}"
+    P_URI="${3:-}"
+    if [[ ! "${P_NAME}" =~ ^[A-Za-z0-9_-]{1,64}$ ]]; then
+      echo "Error: Printer name must only contain letters, numbers, hyphens, or underscores." >&2
+      exit 1
+    fi
+    URI_RE='^(ipp|ipps|usb|socket|dnssd|lpd|smb)://[A-Za-z0-9._:/%?&=+@~#-]{2,256}$'
+    if [[ ! "${P_URI}" =~ ${URI_RE} ]]; then
+      echo "Error: Invalid printer URI." >&2
+      exit 1
+    fi
+    lpadmin -p "${P_NAME}" -E -v "${P_URI}" -m everywhere
+    echo "[DONE] Added printer '${P_NAME}' using driverless IPP Everywhere."
+    ;;
+
+  printer-default)
+    P_NAME="${2:-}"
+    if [[ ! "${P_NAME}" =~ ^[A-Za-z0-9_-]{1,64}$ ]]; then
+      echo "Error: Invalid printer name." >&2
+      exit 1
+    fi
+    lpadmin -d "${P_NAME}"
+    echo "[DONE] Set '${P_NAME}' as default printer."
+    ;;
+
+  printer-remove)
+    P_NAME="${2:-}"
+    if [[ ! "${P_NAME}" =~ ^[A-Za-z0-9_-]{1,64}$ ]]; then
+      echo "Error: Invalid printer name." >&2
+      exit 1
+    fi
+    lpadmin -x "${P_NAME}"
+    echo "[DONE] Removed printer '${P_NAME}'."
+    ;;
+
+  fstrim)
+    if command -v fstrim >/dev/null 2>&1; then
+      fstrim -av
+      echo "[DONE] SSD TRIM completed."
+    else
+      echo "Error: fstrim not available." >&2
+      exit 1
+    fi
+    ;;
+
+  delete-wallpaper)
+    WP_NAME="${2:-}"
+    if [[ ! "${WP_NAME}" =~ ^[A-Za-z0-9._-]{1,128}$ ]] || [[ "${WP_NAME}" == "." ]] || [[ "${WP_NAME}" == ".." ]]; then
+      echo "Error: Invalid wallpaper name." >&2
+      exit 1
+    fi
+    if [[ "${WP_NAME}" == "ApexOSDark" || "${WP_NAME}" == "ApexOSLight" ]]; then
+      echo "Error: Core Goshawk OS fallback wallpapers cannot be deleted." >&2
+      exit 1
+    fi
+    TARGET="/usr/share/wallpapers/${WP_NAME}"
+    if [[ ! -e "${TARGET}" ]]; then
+      echo "Error: Wallpaper not found." >&2
+      exit 1
+    fi
+    rm -rf -- "${TARGET}"
+    echo "[DONE] Deleted system wallpaper '${WP_NAME}'."
+    ;;
+
+  *)
+    echo "Usage: apexos-do-update <subcommand> [args...]" >&2
+    exit 1
+    ;;
+esac

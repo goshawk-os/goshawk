@@ -1,0 +1,9 @@
+{
+  "name": "mydesktop.club Update Bundle",
+  "version": "3.0.22",
+  "createdAt": "2026-11-28T11:52:07.677Z",
+  "environment": "production",
+  "hasDist": true,
+  "hasAppJs": true,
+  "description": "Official mydesktop.club update package. Overwrites pre-compiled dist/ frontend and Node.js server runtime without modifying SQLite database or /uploads/ media directory."
+}

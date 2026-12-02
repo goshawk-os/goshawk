@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="goshawkMono" x1="15%" y1="5%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#E2E8F0"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(-1.5 -1.5) scale(0.1308)" stroke="#0F172A" stroke-opacity="0.45" stroke-width="10" stroke-linejoin="round" paint-order="stroke fill">
+    <path d="M 70 78 L 142 112 L 142 400 L 70 434 Z" fill="url(#goshawkMono)"/>
+    <path d="M 164 214 L 300 78 L 358 78 L 164 272 Z" fill="url(#goshawkMono)"/>
+    <path d="M 198 268 L 388 78 L 442 78 L 256 264 L 414 434 L 332 434 Z" fill="url(#goshawkMono)"/>
+  </g>
+</svg>

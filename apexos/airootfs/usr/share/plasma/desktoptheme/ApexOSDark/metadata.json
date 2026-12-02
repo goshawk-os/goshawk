@@ -1,0 +1,29 @@
+{
+  "KPlugin": {
+    "Authors": [
+      {
+        "Email": "hello@goshawk-os.com",
+        "Name": "Goshawk OS"
+      }
+    ],
+    "Category": "Plasma Style",
+    "Description": "Rounded frosted-glass Dark Plasma style for Goshawk OS.",
+    "EnabledByDefault": true,
+    "Id": "ApexOSDark",
+    "License": "GPL-3.0-or-later",
+    "Name": "Goshawk Dark",
+    "Version": "1.0",
+    "Website": "https://goshawk-os.com"
+  },
+  "X-Plasma-API": "5.0",
+  "ContrastEffect": {
+    "enabled": true,
+    "contrast": 0.14,
+    "intensity": 0.24,
+    "saturation": 1.55
+  },
+  "BlurBehindEffect": {
+    "enabled": true
+  },
+  "FallbackTheme": "breeze-dark"
+}

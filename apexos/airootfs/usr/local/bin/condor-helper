@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Condor — Audited Privileged Package Helper (invoked via pkexec)
+# Strictly validates package names and local archive paths before running pacman.
+# ==============================================================================
+set -euo pipefail
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+PROTECTED_PKGS=(
+  base base-devel glibc gcc-libs bash coreutils filesystem systemd systemd-sysvcompat
+  pacman pacman-contrib archlinux-keyring cachyos-keyring sudo polkit polkit-kde-agent
+  dbus dbus-broker linux linux-lts linux-cachyos linux-cachyos-headers
+  linux-cachyos-nvidia-open linux-firmware mkinitcpio grub efibootmgr
+  networkmanager pipewire pipewire-pulse wireplumber plasma-desktop plasma-workspace
+  kwin sddm qt6-base qt6-wayland python python-pyqt6 flatpak breeze konsole dolphin
+  systemsettings condor vulture goshawk-cleaner
+)
+
+is_protected_pkg() {
+  local candidate="${1,,}"
+  for p in "${PROTECTED_PKGS[@]}"; do
+    if [[ "${candidate}" == "${p}" ]]; then
+      return 0
+    fi
+  done
+  case "${candidate}" in
+    linux-*|plasma-*|kf6-*|kde-*|qt6-*|xorg-*|mesa*|vulkan-*|nvidia-*|kwin*|systemd*|polkit*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+validate_pkg_name() {
+  local pkg="${1:-}"
+  if [[ -z "${pkg}" || ! "${pkg}" =~ ^[a-zA-Z0-9@._+-]{1,128}$ ]]; then
+    echo "Invalid package name." >&2
+    exit 2
+  fi
+  if [[ "${pkg}" == -* ]]; then
+    echo "Package name cannot start with '-'." >&2
+    exit 2
+  fi
+}
+
+ensure_keyring() {
+  if [[ ! -f /etc/pacman.d/gnupg/pubring.gpg ]]; then
+    echo "Initializing pacman keyring (first run)..."
+    rm -rf /etc/pacman.d/gnupg
+    pacman-key --init
+    pacman-key --populate archlinux cachyos
+  fi
+}
+
+MODE="${1:-}"
+shift || true
+
+case "${MODE}" in
+  pkg-install)
+    PKG="${1:-}"
+    validate_pkg_name "${PKG}"
+    ensure_keyring
+    pacman -Sy --needed --noconfirm -- "${PKG}"
+    echo "Installed ${PKG}."
+    ;;
+
+  pkg-install-local)
+    RAW_PATH="${1:-}"
+    if [[ -z "${RAW_PATH}" ]]; then
+      echo "Missing package file path." >&2
+      exit 2
+    fi
+    RESOLVED="$(realpath -e -- "${RAW_PATH}" 2>/dev/null || true)"
+    if [[ -z "${RESOLVED}" || ! -f "${RESOLVED}" ]]; then
+      echo "Package file does not exist." >&2
+      exit 2
+    fi
+    case "${RESOLVED}" in
+      *.pkg.tar|*.pkg.tar.zst|*.pkg.tar.xz|*.pkg.tar.gz)
+        ;;
+      *)
+        echo "Unsupported Arch package archive format." >&2
+        exit 2
+        ;;
+    esac
+    ensure_keyring
+    pacman -U --noconfirm -- "${RESOLVED}"
+    echo "Installed package from $(basename -- "${RESOLVED}")."
+    ;;
+
+  pkg-remove)
+    PKG="${1:-}"
+    validate_pkg_name "${PKG}"
+    if is_protected_pkg "${PKG}"; then
+      echo "Blocked: '${PKG}' is a protected core Goshawk OS package." >&2
+      exit 3
+    fi
+    if ! pacman -Qi -- "${PKG}" >/dev/null 2>&1; then
+      echo "Package '${PKG}' is not currently installed." >&2
+      exit 4
+    fi
+    if ! pacman -Rns --noconfirm -- "${PKG}"; then
+      pacman -R --noconfirm -- "${PKG}"
+    fi
+    echo "Removed ${PKG}."
+    ;;
+
+  system-update)
+    ensure_keyring
+    pacman -Syu --noconfirm
+    echo "System packages updated."
+    ;;
+
+  sync-db)
+    ensure_keyring
+    pacman -Sy --noconfirm
+    echo "Package databases synced."
+    ;;
+
+  *)
+    echo "Unsupported Condor helper action." >&2
+    exit 2
+    ;;
+esac

@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Goshawk OS First-Boot User Setup (runs once per user account)
+
+MARKER="${HOME}/.config/apexos-firstboot.done"
+[[ -f "${MARKER}" ]] && exit 0
+
+mkdir -p "${HOME}/.config" "${HOME}/Desktop"
+
+# Place clean desktop shortcuts for quick access (installer shortcut appears only in live session)
+for app in \
+  /usr/share/applications/install-apexos.desktop \
+  /usr/share/applications/merlin-assistant.desktop \
+  /usr/share/applications/steam.desktop \
+  /usr/share/applications/brave-browser.desktop; do
+  if [[ -f "$app" ]]; then
+    cp -n "$app" "${HOME}/Desktop/" || true
+    chmod +x "${HOME}/Desktop/$(basename "$app")" || true
+  fi
+done
+
+# Configure familiar desktop muscle-memory & Dolphin defaults
+KWC="$(command -v kwriteconfig6 || command -v kwriteconfig5 || true)"
+if [[ -n "${KWC}" ]]; then
+  "${KWC}" --file kdeglobals --group KDE --key SingleClick false || true
+  "${KWC}" --file kdeglobals --group KDE --key AnimationDurationFactor 0.65 || true
+  "${KWC}" --file kcminputrc --group Keyboard --key NumLock 0 || true
+  "${KWC}" --file kwinrc --group Wayland --key EnablePrimarySelection false || true
+  "${KWC}" --file kwinrc --group Windows --key Placement Centered || true
+  "${KWC}" --file kwinrc --group Windows --key ElectricBorderMaximize true || true
+  "${KWC}" --file kwinrc --group Windows --key ElectricBorderTiling true || true
+  "${KWC}" --file kwinrc --group Windows --key ElectricBorderCornerRatio 0.25 || true
+  "${KWC}" --file kwinrc --group TabBox --key LayoutName thumbnail_grid || true
+
+  # Dolphin clean modern defaults
+  "${KWC}" --file dolphinrc --group General --key RememberOpenedTabs true || true
+  "${KWC}" --file dolphinrc --group General --key ShowFullPath false || true
+  "${KWC}" --file dolphinrc --group General --key ShowStatusBar FullWidth || true
+  "${KWC}" --file dolphinrc --group General --key ShowZoomSlider true || true
+  "${KWC}" --file dolphinrc --group General --key BrowseThroughArchives true || true
+  "${KWC}" --file dolphinrc --group General --key EditableUrl false || true
+  "${KWC}" --file dolphinrc --group MainWindow --key MenuBar Disabled || true
+  "${KWC}" --file dolphinrc --group PlacesPanel --key IconSize 22 || true
+
+  # Desktop keyboard shortcuts (Super+I opens System Settings)
+  "${KWC}" --file kglobalshortcutsrc --group kwin --key "Show Desktop" "Meta+D,Meta+D,Peek at Desktop" || true
+  "${KWC}" --file kglobalshortcutsrc --group kwin --key "Overview" $'Meta+Tab\tMeta+W,Meta+W,Toggle Overview' || true
+  "${KWC}" --file kglobalshortcutsrc --group kwin --key "Window Quick Tile Left" "Meta+Left,Meta+Left,Quick Tile Window to the Left" || true
+  "${KWC}" --file kglobalshortcutsrc --group kwin --key "Window Quick Tile Right" "Meta+Right,Meta+Right,Quick Tile Window to the Right" || true
+  "${KWC}" --file kglobalshortcutsrc --group kwin --key "Window Maximize" $'Meta+Up\tMeta+PgUp,Meta+PgUp,Maximize Window' || true
+  "${KWC}" --file kglobalshortcutsrc --group kwin --key "Window Minimize" $'Meta+Down\tMeta+PgDown,Meta+PgDown,Minimize Window' || true
+  "${KWC}" --file kglobalshortcutsrc --group kwin --key "Edit Tiles" "Meta+T,Meta+T,Toggle Tiles Editor" || true
+  "${KWC}" --file kglobalshortcutsrc --group ksmserver --key "Lock Session" $'Meta+L\tScreensaver,Meta+L\tScreensaver,Lock Session' || true
+  "${KWC}" --file kglobalshortcutsrc --group plasmashell --key "clipboard_action" "Meta+V,Meta+V,Clipboard History" || true
+  "${KWC}" --file kglobalshortcutsrc --group klipper --key "show-on-mouse-pos" "Meta+V,Meta+V,Open Klipper at Mouse Position" || true
+  "${KWC}" --file kglobalshortcutsrc --group "services" --group "systemsettings.desktop" --key "_launch" "Meta+I" || true
+  "${KWC}" --file kglobalshortcutsrc --group "services" --group "org.kde.dolphin.desktop" --key "_launch" "Meta+E" || true
+  "${KWC}" --file kglobalshortcutsrc --group "services" --group "org.kde.krunner.desktop" --key "_launch" $'Meta+R\tAlt+Space\tAlt+F2' || true
+  "${KWC}" --file kglobalshortcutsrc --group "services" --group "org.kde.plasma-systemmonitor.desktop" --key "_launch" $'Ctrl+Shift+Esc\tMeta+Esc' || true
+  "${KWC}" --file kglobalshortcutsrc --group "services" --group "org.kde.plasma.emojier.desktop" --key "_launch" "Meta+." || true
+  "${KWC}" --file kglobalshortcutsrc --group "services" --group "org.kde.spectacle.desktop" --key "RectangularRegionScreenShot" $'Meta+Shift+S\tPrint' || true
+fi
+
+# Wait briefly for PlasmaShell D-Bus service to come up on first login
+for _ in $(seq 1 25); do
+  if dbus-send --session --print-reply --dest=org.kde.plasmashell /PlasmaShell org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+
+# Remove any stale kdedefaults before applying Goshawk OS Dark Global Theme
+rm -rf "${HOME}/.config/kdedefaults"
+
+# Clear any auto-seeded stock KDE favorites in KActivitiesStats so App Launcher imports clean Goshawk OS favorites
+KACT_DB="${HOME}/.local/share/kactivitymanagerd/resources/database"
+if [[ -f "${KACT_DB}" ]] && command -v python3 >/dev/null 2>&1; then
+  python3 -c "import sqlite3; c=sqlite3.connect('${KACT_DB}'); c.execute(\"DELETE FROM ResourceLink WHERE initiatingAgent='org.kde.plasma.favorites.applications'\"); c.commit(); c.close()" >/dev/null 2>&1 || true
+fi
+
+# Apply default Goshawk OS Dark theme (frosted taskbar, App Launcher, Aurorae, Kvantum, Konsole, uniform icons & Bloom Dark 4K)
+if [[ -x /usr/local/bin/apexos-theme-switch ]]; then
+  /usr/local/bin/apexos-theme-switch dark --reset-layout || true
+elif command -v plasma-apply-lookandfeel >/dev/null 2>&1 && [[ -d /usr/share/plasma/look-and-feel/org.apexos.dark ]]; then
+  plasma-apply-lookandfeel -a org.apexos.dark --resetLayout || true
+fi
+
+# Enable Flathub for Discover & Flatpak apps
+if command -v flatpak >/dev/null 2>&1; then
+  flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+fi
+
+touch "${MARKER}"

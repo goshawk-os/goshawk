@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 220" width="260" height="220">
+  <!-- Active Frosted Soft Dove Light Glass Frame (#c6c4be @ 0.74 + crisp continuous 1px #181a1e @ 0.26 border all around all 4 sides) -->
+  <g id="decoration-topleft">
+    <path d="M 20 10 A 10 10 0 0 0 10 20 L 10 49 L 20 49 Z" fill="#c6c4be" fill-opacity="0.74"/>
+    <path d="M 20 10 A 10 10 0 0 0 10 20 L 10 49 L 11 49 L 11 20 A 9 9 0 0 1 20 11 Z" fill="#181a1e" fill-opacity="0.26"/>
+  </g>
+  <g id="decoration-top">
+    <rect x="20" y="10" width="40" height="39" fill="#c6c4be" fill-opacity="0.74"/>
+    <rect x="20" y="10" width="40" height="1" fill="#181a1e" fill-opacity="0.26"/>
+  </g>
+  <g id="decoration-topright">
+    <path d="M 60 10 A 10 10 0 0 1 70 20 L 70 49 L 60 49 Z" fill="#c6c4be" fill-opacity="0.74"/>
+    <path d="M 60 10 A 10 10 0 0 1 70 20 L 70 49 L 69 49 L 69 20 A 9 9 0 0 0 60 11 Z" fill="#181a1e" fill-opacity="0.26"/>
+  </g>
+  <g id="decoration-left">
+    <rect x="10" y="49" width="10" height="31" fill="#000000" fill-opacity="0"/>
+    <rect x="10" y="49" width="1" height="31" fill="#c6c4be" fill-opacity="0.74"/>
+    <rect x="10" y="49" width="1" height="31" fill="#181a1e" fill-opacity="0.26"/>
+  </g>
+  <rect id="decoration-center" x="20" y="49" width="40" height="31" fill="#000000" fill-opacity="0"/>
+  <g id="decoration-right">
+    <rect x="60" y="49" width="10" height="31" fill="#000000" fill-opacity="0"/>
+    <rect x="69" y="49" width="1" height="31" fill="#c6c4be" fill-opacity="0.74"/>
+    <rect x="69" y="49" width="1" height="31" fill="#181a1e" fill-opacity="0.26"/>
+  </g>
+  <g id="decoration-bottomleft">
+    <rect x="10" y="80" width="10" height="10" fill="#000000" fill-opacity="0"/>
+    <path d="M 10 80 L 11 80 L 11 89 L 20 89 L 20 90 L 10 90 Z" fill="#c6c4be" fill-opacity="0.74"/>
+    <path d="M 10 80 L 11 80 L 11 89 L 20 89 L 20 90 L 10 90 Z" fill="#181a1e" fill-opacity="0.26"/>
+  </g>
+  <g id="decoration-bottom">
+    <rect x="20" y="80" width="40" height="10" fill="#000000" fill-opacity="0"/>
+    <rect x="20" y="89" width="40" height="1" fill="#c6c4be" fill-opacity="0.74"/>
+    <rect x="20" y="89" width="40" height="1" fill="#181a1e" fill-opacity="0.26"/>
+  </g>
+  <g id="decoration-bottomright">
+    <rect x="60" y="80" width="10" height="10" fill="#000000" fill-opacity="0"/>
+    <path d="M 69 80 L 70 80 L 70 90 L 60 90 L 60 89 L 69 89 Z" fill="#c6c4be" fill-opacity="0.74"/>
+    <path d="M 69 80 L 70 80 L 70 90 L 60 90 L 60 89 L 69 89 Z" fill="#181a1e" fill-opacity="0.26"/>
+  </g>
+
+  <!-- Inactive Frosted Soft Dove Light Glass Frame (#c6c4be @ 0.68 + continuous 1px #181a1e @ 0.17 border all around) -->
+  <g id="decoration-inactive-topleft">
+    <path d="M 100 10 A 10 10 0 0 0 90 20 L 90 49 L 100 49 Z" fill="#c6c4be" fill-opacity="0.68"/>
+    <path d="M 100 10 A 10 10 0 0 0 90 20 L 90 49 L 91 49 L 91 20 A 9 9 0 0 1 100 11 Z" fill="#181a1e" fill-opacity="0.17"/>
+  </g>
+  <g id="decoration-inactive-top">
+    <rect x="100" y="10" width="40" height="39" fill="#c6c4be" fill-opacity="0.68"/>
+    <rect x="100" y="10" width="40" height="1" fill="#181a1e" fill-opacity="0.17"/>
+  </g>
+  <g id="decoration-inactive-topright">
+    <path d="M 140 10 A 10 10 0 0 1 150 20 L 150 49 L 140 49 Z" fill="#c6c4be" fill-opacity="0.68"/>
+    <path d="M 140 10 A 10 10 0 0 1 150 20 L 150 49 L 149 49 L 149 20 A 9 9 0 0 0 140 11 Z" fill="#181a1e" fill-opacity="0.17"/>
+  </g>
+  <g id="decoration-inactive-left">
+    <rect x="90" y="49" width="10" height="31" fill="#000000" fill-opacity="0"/>
+    <rect x="90" y="49" width="1" height="31" fill="#c6c4be" fill-opacity="0.68"/>
+    <rect x="90" y="49" width="1" height="31" fill="#181a1e" fill-opacity="0.17"/>
+  </g>
+  <rect id="decoration-inactive-center" x="100" y="49" width="40" height="31" fill="#000000" fill-opacity="0"/>
+  <g id="decoration-inactive-right">
+    <rect x="140" y="49" width="10" height="31" fill="#000000" fill-opacity="0"/>
+    <rect x="149" y="49" width="1" height="31" fill="#c6c4be" fill-opacity="0.68"/>
+    <rect x="149" y="49" width="1" height="31" fill="#181a1e" fill-opacity="0.17"/>
+  </g>
+  <g id="decoration-inactive-bottomleft">
+    <rect x="90" y="80" width="10" height="10" fill="#000000" fill-opacity="0"/>
+    <path d="M 90 80 L 91 80 L 91 89 L 100 89 L 100 90 L 90 90 Z" fill="#c6c4be" fill-opacity="0.68"/>
+    <path d="M 90 80 L 91 80 L 91 89 L 100 89 L 100 90 L 90 90 Z" fill="#181a1e" fill-opacity="0.17"/>
+  </g>
+  <g id="decoration-inactive-bottom">
+    <rect x="100" y="80" width="40" height="10" fill="#000000" fill-opacity="0"/>
+    <rect x="100" y="89" width="40" height="1" fill="#c6c4be" fill-opacity="0.68"/>
+    <rect x="100" y="89" width="40" height="1" fill="#181a1e" fill-opacity="0.17"/>
+  </g>
+  <g id="decoration-inactive-bottomright">
+    <rect x="140" y="80" width="10" height="10" fill="#000000" fill-opacity="0"/>
+    <path d="M 149 80 L 150 80 L 150 90 L 140 90 L 140 89 L 149 89 Z" fill="#c6c4be" fill-opacity="0.68"/>
+    <path d="M 149 80 L 150 80 L 150 90 L 140 90 L 140 89 L 149 89 Z" fill="#181a1e" fill-opacity="0.17"/>
+  </g>
+
+  <!-- Maximized Frame (Square edges — 0.78 / 0.72 matching Dark) -->
+  <rect id="decoration-maximized-center" x="180" y="10" width="40" height="39" fill="#c6c4be" fill-opacity="0.78"/>
+  <rect id="decoration-maximized-inactive-center" x="180" y="54" width="40" height="39" fill="#c6c4be" fill-opacity="0.72"/>
+
+  <!-- Exact Matching 10px Rounded KWin Blur Mask (39px titlebar height — never overlaps client blur) -->
+  <path id="mask-topleft" d="M 20 120 A 10 10 0 0 0 10 130 L 10 159 L 20 159 Z" fill="#000000"/>
+  <rect id="mask-top" x="20" y="120" width="40" height="39" fill="#000000"/>
+  <path id="mask-topright" d="M 60 120 A 10 10 0 0 1 70 130 L 70 159 L 60 159 Z" fill="#000000"/>
+  <rect id="mask-left" x="10" y="159" width="10" height="31" fill="#000000" fill-opacity="0"/>
+  <rect id="mask-center" x="20" y="159" width="40" height="31" fill="#000000" fill-opacity="0"/>
+  <rect id="mask-right" x="60" y="159" width="10" height="31" fill="#000000" fill-opacity="0"/>
+  <rect id="mask-bottomleft" x="10" y="190" width="10" height="10" fill="#000000" fill-opacity="0"/>
+  <rect id="mask-bottom" x="20" y="190" width="40" height="10" fill="#000000" fill-opacity="0"/>
+  <rect id="mask-bottomright" x="60" y="190" width="10" height="10" fill="#000000" fill-opacity="0"/>
+
+  <!-- Stretch borders cleanly without tiling seams -->
+  <rect id="hint-stretch-borders" x="180" y="120" width="4" height="4" fill="#00ff00"/>
+</svg>

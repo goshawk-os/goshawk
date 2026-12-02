@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Merlin Assistant
+GenericName=OS Troubleshooter, Rescue & App Builder
+Comment=Private Gemini-powered troubleshooting, Live USB boot rescue, and local app builder for Goshawk OS
+Exec=env PATH=/usr/local/libexec/goshawk-brave-x11:/usr/local/sbin:/usr/local/bin:/usr/bin /usr/local/bin/merlin-assistant
+Icon=merlin-assistant
+Terminal=false
+Categories=System;Utility;Development;
+Keywords=merlin;goshawk;gemini;troubleshoot;rescue;boot;repair;builder;assistant;admin;
+StartupNotify=true
+StartupWMClass=merlin-assistant
+Actions=SetupKey;
+
+[Desktop Action SetupKey]
+Name=Configure Gemini API Key
+Icon=dialog-password
+Exec=env PATH=/usr/local/libexec/goshawk-brave-x11:/usr/local/sbin:/usr/local/bin:/usr/bin /usr/local/bin/merlin-assistant --setup

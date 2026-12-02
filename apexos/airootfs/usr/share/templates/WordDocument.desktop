@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Word Document (.docx)
+Comment=Enter filename for new Word Document:
+Type=Link
+URL=.source/Word Document.docx
+Icon=application-vnd.openxmlformats-officedocument.wordprocessingml.document

@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Vulture — Audited Privileged System Helper (invoked via pkexec)
+# Only allows strictly validated cleanup and user-app removal commands.
+# ==============================================================================
+set -euo pipefail
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+PROTECTED_PKGS=(
+  base base-devel glibc gcc-libs bash coreutils filesystem systemd systemd-sysvcompat
+  pacman pacman-contrib archlinux-keyring cachyos-keyring sudo polkit polkit-kde-agent
+  dbus dbus-broker linux linux-lts linux-cachyos linux-cachyos-headers
+  linux-cachyos-nvidia-open linux-firmware mkinitcpio grub efibootmgr
+  networkmanager pipewire pipewire-pulse wireplumber plasma-desktop plasma-workspace
+  kwin sddm qt6-base qt6-wayland python python-pyqt6 flatpak breeze konsole dolphin
+  vulture goshawk-cleaner
+)
+
+is_protected_pkg() {
+  local candidate="${1,,}"
+  for p in "${PROTECTED_PKGS[@]}"; do
+    if [[ "${candidate}" == "${p}" ]]; then
+      return 0
+    fi
+  done
+  case "${candidate}" in
+    linux-*|plasma-*|kf6-*|kde-*|qt6-*|xorg-*|mesa*|vulkan-*|nvidia-*|kwin*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+clean_paccache() {
+  if command -v paccache >/dev/null 2>&1; then
+    paccache -rk1 || true
+    paccache -ruk0 || true
+  elif command -v pacman >/dev/null 2>&1; then
+    pacman -Sc --noconfirm || true
+  fi
+  echo "Old software installers cleaned (kept latest backup copy)."
+}
+
+clean_orphans() {
+  if ! command -v pacman >/dev/null 2>&1; then
+    echo "Package manager not found."
+    return 0
+  fi
+  mapfile -t ORPHANS < <(pacman -Qtdq 2>/dev/null || true)
+  local SAFE_ORPHANS=()
+  for pkg in "${ORPHANS[@]}"; do
+    if [[ -n "${pkg}" ]] && ! is_protected_pkg "${pkg}"; then
+      SAFE_ORPHANS+=("${pkg}")
+    fi
+  done
+  if (( ${#SAFE_ORPHANS[@]} == 0 )); then
+    echo "No leftover system libraries found."
+    return 0
+  fi
+  pacman -Rns --noconfirm -- "${SAFE_ORPHANS[@]}"
+  echo "Removed ${#SAFE_ORPHANS[@]} leftover system libraries."
+}
+
+clean_logs() {
+  if command -v journalctl >/dev/null 2>&1; then
+    journalctl --vacuum-time=7d --vacuum-size=100M || true
+  fi
+  if [[ -d /var/lib/systemd/coredump ]]; then
+    find /var/lib/systemd/coredump -mindepth 1 -maxdepth 1 -delete 2>/dev/null || true
+  fi
+  echo "Old system logs and crash reports trimmed."
+}
+
+run_fstrim() {
+  if command -v fstrim >/dev/null 2>&1; then
+    local OUT=""
+    local RC=0
+    if command -v timeout >/dev/null 2>&1; then
+      OUT="$(timeout 300 fstrim -av 2>&1)" || RC=$?
+    else
+      OUT="$(fstrim -av 2>&1)" || RC=$?
+    fi
+    if [[ "${RC}" -eq 124 ]]; then
+      echo "SSD trim timed out after 5 minutes (a drive may be busy or very large)." >&2
+      return 1
+    fi
+    if [[ -n "${OUT}" ]]; then
+      echo "SSD drive speed optimisation complete:"
+      printf '%s\n' "${OUT}"
+    else
+      echo "SSD drive speed optimisation complete (all drives already trimmed)."
+    fi
+  else
+    echo "SSD trim tool is not available on this PC."
+  fi
+}
+
+MODE="${1:-}"
+shift || true
+
+case "${MODE}" in
+  clean-paccache)
+    clean_paccache
+    ;;
+  clean-orphans)
+    clean_orphans
+    ;;
+  clean-logs)
+    clean_logs
+    ;;
+  fstrim)
+    run_fstrim
+    ;;
+  batch)
+    for action in "$@"; do
+      case "${action}" in
+        clean-paccache) clean_paccache ;;
+        clean-orphans)  clean_orphans ;;
+        clean-logs)     clean_logs ;;
+        fstrim)         run_fstrim ;;
+        *)
+          echo "Unknown batch action: ${action}" >&2
+          exit 2
+          ;;
+      esac
+    done
+    ;;
+  pkg-remove)
+    PKG="${1:-}"
+    if [[ -z "${PKG}" || ! "${PKG}" =~ ^[a-zA-Z0-9@._+-]{1,128}$ ]]; then
+      echo "Invalid package name." >&2
+      exit 2
+    fi
+    if is_protected_pkg "${PKG}"; then
+      echo "Blocked: '${PKG}' is a protected core Goshawk OS package." >&2
+      exit 3
+    fi
+    pacman -Rns --noconfirm -- "${PKG}"
+    echo "Removed ${PKG}."
+    ;;
+  *)
+    echo "Unsupported action." >&2
+    exit 2
+    ;;
+esac

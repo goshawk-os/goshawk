@@ -1,0 +1,19 @@
+# robots.txt for goshawk-os.com
+User-agent: *
+Allow: /
+Allow: /download
+Allow: /install
+Allow: /features
+Allow: /faqs
+Allow: /forum
+Allow: /sitemap.xml
+Allow: /robots.txt
+Allow: /llms.txt
+Allow: /.well-known/ard.json
+
+Disallow: /api/
+Disallow: /account
+Disallow: /admin
+Disallow: /staff
+
+Sitemap: https://goshawk-os.com/sitemap.xml

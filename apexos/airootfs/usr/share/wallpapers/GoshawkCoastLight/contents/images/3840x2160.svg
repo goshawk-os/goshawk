@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
+  <defs>
+    <linearGradient id="daySky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#dbeafe"/>
+      <stop offset="48%" stop-color="#e0f2fe"/>
+      <stop offset="100%" stop-color="#f1f5f9"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="76%" cy="22%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="55%" stop-color="#7dd3fc" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#e0f2fe" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="seaGlow" cx="22%" cy="76%" r="52%">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.32"/>
+      <stop offset="60%" stop-color="#93c5fd" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#f1f5f9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wave1" x1="0%" y1="0%" x2="100%" y2="85%">
+      <stop offset="0%" stop-color="#0284c7" stop-opacity="0.34"/>
+      <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#bae6fd" stop-opacity="0.24"/>
+    </linearGradient>
+    <linearGradient id="wave2" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#60a5fa" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#e0f2fe" stop-opacity="0.18"/>
+    </linearGradient>
+    <linearGradient id="wave3" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2563eb" stop-opacity="0.28"/>
+      <stop offset="52%" stop-color="#0ea5e9" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.36"/>
+    </linearGradient>
+    <filter id="blurDay" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="40"/>
+    </filter>
+  </defs>
+  <rect width="3840" height="2160" fill="url(#daySky)"/>
+  <rect width="3840" height="2160" fill="url(#sunGlow)"/>
+  <rect width="3840" height="2160" fill="url(#seaGlow)"/>
+  <path d="M -200 1560 C 560 940, 1420 1760, 2240 1120 C 2880 620, 3420 920, 4040 420 L 4040 2360 L -200 2360 Z" fill="url(#wave1)" filter="url(#blurDay)"/>
+  <path d="M -200 1240 C 620 1620, 1520 760, 2460 1260 C 3140 1620, 3560 1140, 4040 860 L 4040 2360 L -200 2360 Z" fill="url(#wave2)" filter="url(#blurDay)"/>
+  <path d="M -200 1820 C 780 1280, 1820 1980, 2740 1420 C 3280 1090, 3620 1240, 4040 1020 L 4040 2360 L -200 2360 Z" fill="url(#wave3)"/>
+  <path d="M -200 1836 C 780 1296, 1820 1996, 2740 1436 C 3280 1106, 3620 1256, 4040 1036" fill="none" stroke="#ffffff" stroke-opacity="0.65" stroke-width="5"/>
+</svg>

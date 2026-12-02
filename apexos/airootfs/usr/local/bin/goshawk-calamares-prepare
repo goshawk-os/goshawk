@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Goshawk OS Live ISO — Ensure Calamares unpackfs.conf uses the clean read-only
+# mounted /run/archiso/airootfs directory (avoiding squashfs re-mount / copytoram
+# / kernel-module errors) and pre-loads squashfs + loop modules as fallback.
+set -euo pipefail
+
+UNPACKFS_CONF="/etc/calamares/modules/unpackfs.conf"
+DEFAULT_SFS="/run/archiso/bootmnt/arch/x86_64/airootfs.sfs"
+
+[[ -d /run/archiso ]] || exit 0
+[[ -f "${UNPACKFS_CONF}" ]] || exit 0
+
+# Ensure squashfs & loop kernel modules are loaded in live session
+modprobe squashfs 2>/dev/null || true
+modprobe loop 2>/dev/null || true
+
+# Prefer the pristine read-only SquashFS mount at /run/archiso/airootfs
+# (archiso mounts airootfs.sfs read-only here; live session writes go to cowspace)
+if [[ -d /run/archiso/airootfs/usr ]]; then
+  cat > "${UNPACKFS_CONF}" <<'EOF'
+---
+unpack:
+    - source: "/run/archiso/airootfs"
+      sourcefs: "file"
+      destination: ""
+EOF
+  exit 0
+fi
+
+# Fallback: locate airootfs.sfs directly (supports copytoram & standard bootmnt)
+FOUND_SFS=""
+for candidate in \
+  /run/archiso/copytoram/airootfs.sfs \
+  "${DEFAULT_SFS}"; do
+  if [[ -f "${candidate}" ]]; then
+    FOUND_SFS="${candidate}"
+    break
+  fi
+done
+
+if [[ -z "${FOUND_SFS}" ]]; then
+  FOUND_SFS="$(find /run/archiso -maxdepth 4 -type f -name 'airootfs.sfs' 2>/dev/null | head -n1 || true)"
+fi
+
+if [[ -n "${FOUND_SFS}" ]]; then
+  cat > "${UNPACKFS_CONF}" <<EOF
+---
+unpack:
+    - source: "${FOUND_SFS}"
+      sourcefs: "squashfs"
+      destination: ""
+EOF
+fi

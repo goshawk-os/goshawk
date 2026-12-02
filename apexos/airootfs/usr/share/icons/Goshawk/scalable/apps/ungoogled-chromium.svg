@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <clipPath id="chrmClip"><circle cx="32" cy="32" r="29.5"/></clipPath>
+  </defs>
+  <circle cx="32" cy="33.5" r="29.5" fill="#000000" opacity="0.22"/>
+  <g clip-path="url(#chrmClip)">
+    <circle cx="32" cy="32" r="30" fill="#1D4ED8"/>
+    <path d="M 32 32 L 58 17 L 64 64 L 22 64 Z" fill="#93C5FD"/>
+    <path d="M 32 32 L 22 64 L 0 64 L 0 18 L 16 18 Z" fill="#3B82F6"/>
+    <path d="M 32 19 H 64 V 32 H 32 Z" fill="#93C5FD"/>
+  </g>
+  <circle cx="32" cy="32" r="13.5" fill="#FFFFFF"/>
+  <circle cx="32" cy="32" r="10" fill="#2563EB"/>
+  <path d="M 32 2.5 A 29.5 29.5 0 0 0 2.5 32 A 29.5 29.5 0 0 0 2.54 32.9 A 29.5 29.5 0 0 1 32 3.9 A 29.5 29.5 0 0 1 61.46 32.9 A 29.5 29.5 0 0 0 61.5 32 A 29.5 29.5 0 0 0 32 2.5 Z" fill="#ffffff" opacity="0.24"/>
+</svg>

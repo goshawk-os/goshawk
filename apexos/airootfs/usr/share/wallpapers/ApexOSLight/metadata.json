@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "hello@goshawk-os.com",
+                "Name": "Goshawk OS"
+            }
+        ],
+        "Id": "ApexOSLight",
+        "License": "GPL-3.0-or-later",
+        "Name": "Goshawk Bloom Light"
+    }
+}

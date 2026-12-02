@@ -1,0 +1,23 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "support@goshawk-os.com",
+                "Name": "Goshawk OS"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "macOS-inspired Goshawk System Menu for the top global menu bar with About This PC, Recent Items, Quick Theme Switch, Force Quit, and Session controls",
+        "Icon": "/usr/share/icons/Goshawk/start-button-emblem.png",
+        "Id": "org.goshawk.coastmenu",
+        "License": "GPL-2.0+",
+        "Name": "Goshawk System Menu",
+        "Version": "1.0.0",
+        "Website": "https://goshawk-os.com"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 32" width="200" height="32">
+  <g id="active-center">
+    <rect x="0" y="0" width="36" height="28" rx="6" fill="transparent"/>
+    <line x1="13" y1="14.5" x2="23" y2="14.5" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round"/>
+  </g>
+  <g id="hover-center">
+    <rect x="40" y="0" width="36" height="28" rx="6" fill="#ffffff" fill-opacity="0.11"/>
+    <line x1="53" y1="14.5" x2="63" y2="14.5" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round"/>
+  </g>
+  <g id="pressed-center">
+    <rect x="80" y="0" width="36" height="28" rx="6" fill="#ffffff" fill-opacity="0.18"/>
+    <line x1="93" y1="14.5" x2="103" y2="14.5" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round"/>
+  </g>
+  <g id="inactive-center">
+    <rect x="120" y="0" width="36" height="28" rx="6" fill="transparent"/>
+    <line x1="133" y1="14.5" x2="143" y2="14.5" stroke="#b0b6be" stroke-width="1.35" stroke-linecap="round"/>
+  </g>
+  <g id="deactivated-center">
+    <rect x="160" y="0" width="36" height="28" rx="6" fill="transparent"/>
+    <line x1="173" y1="14.5" x2="183" y2="14.5" stroke="#7a8088" stroke-width="1.35" stroke-linecap="round"/>
+  </g>
+</svg>

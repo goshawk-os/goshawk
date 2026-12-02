@@ -1,0 +1,37 @@
+{
+  "entries": [
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:mydesktop.club:docs:llms-txt",
+      "displayName": "mydesktop.club Agent & LLM Index",
+      "type": "text/markdown; profile=\"urn:air:agent-skills\"",
+      "url": "https://mydesktop.club/llms.txt",
+      "representativeQueries": [
+        "Browse free 4K and 8K desktop wallpapers on mydesktop.club",
+        "Find curated OLED, ultrawide, and mobile wallpapers"
+      ]
+    },
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:mydesktop.club:catalog:wallpapers-api",
+      "displayName": "mydesktop.club Wallpaper Catalog API",
+      "type": "application/json",
+      "url": "https://mydesktop.club/api/wallpapers",
+      "representativeQueries": [
+        "List approved 4K and 8K wallpapers with resolution and category metadata",
+        "Query latest desktop and mobile background images"
+      ]
+    },
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:mydesktop.club:sitemap:main",
+      "displayName": "mydesktop.club Canonical XML Sitemap",
+      "type": "application/xml",
+      "url": "https://mydesktop.club/sitemap-main.xml",
+      "representativeQueries": [
+        "Discover all canonical wallpaper, setup hub, and aesthetic collection URLs",
+        "Fetch full XML index of mydesktop.club wallpaper detail pages"
+      ]
+    }
+  ]
+}

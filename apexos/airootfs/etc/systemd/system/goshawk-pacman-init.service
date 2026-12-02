@@ -1,0 +1,13 @@
+[Unit]
+Description=Initialize Goshawk OS Pacman Keyring on First Boot
+ConditionPathExists=!/etc/pacman.d/gnupg/pubring.gpg
+ConditionPathExists=!/run/archiso
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'rm -rf /etc/pacman.d/gnupg && pacman-key --init && pacman-key --populate archlinux cachyos'
+
+[Install]
+WantedBy=multi-user.target

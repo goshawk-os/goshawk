@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Goshawk Settings — macOS-inspired System Settings for Goshawk Coast
+set -u
+export QT_AUTO_SCREEN_SCALE_FACTOR="${QT_AUTO_SCREEN_SCALE_FACTOR:-1}"
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-kde}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "/usr/local/lib/goshawk-settings/settings_app.py" ]]; then
+  APP_SCRIPT="/usr/local/lib/goshawk-settings/settings_app.py"
+else
+  APP_SCRIPT="${SCRIPT_DIR}/../lib/goshawk-settings/settings_app.py"
+fi
+LOG_DIR="${XDG_CACHE_HOME:-${HOME}/.cache}"
+mkdir -p "${LOG_DIR}" 2>/dev/null || true
+exec -a goshawk-settings python3 "${APP_SCRIPT}" "$@" 2>>"${LOG_DIR}/goshawk-settings.log"

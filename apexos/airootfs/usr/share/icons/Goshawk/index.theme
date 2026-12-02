@@ -1,0 +1,21 @@
+[Icon Theme]
+Name=Goshawk
+Comment=Colourful full-canvas Papirus-style icon theme for Goshawk OS
+Inherits=Papirus-Dark,Papirus,breeze-dark,breeze,hicolor
+Example=folder
+FollowsColorScheme=true
+Directories=scalable/apps,scalable/places
+
+[scalable/apps]
+Size=64
+MinSize=8
+MaxSize=512
+Context=Applications
+Type=Scalable
+
+[scalable/places]
+Size=64
+MinSize=8
+MaxSize=512
+Context=Places
+Type=Scalable

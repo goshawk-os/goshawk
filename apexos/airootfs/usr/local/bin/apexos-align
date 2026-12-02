@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Goshawk OS — Instant Live Taskbar Alignment Switcher
+# Usage: apexos-align [left|center]
+
+ALIGN="${1:-center}"
+if [[ "${ALIGN}" != "left" && "${ALIGN}" != "center" ]]; then
+    echo "Usage: apexos-align {left|center}" >&2
+    exit 1
+fi
+
+EXPAND_BOOL="true"
+if [[ "${ALIGN}" == "left" ]]; then
+    EXPAND_BOOL="false"
+fi
+
+QDBUS=""
+if command -v qdbus6 >/dev/null 2>&1; then
+    QDBUS="qdbus6"
+elif command -v qdbus >/dev/null 2>&1; then
+    QDBUS="qdbus"
+else
+    exit 0
+fi
+
+JS_SCRIPT="$(cat <<EOF
+var allPanels = panels();
+for (var i = 0; i < allPanels.length; ++i) {
+    var p = allPanels[i];
+    var ids = p.widgetIds;
+    var startPos = -1;
+    for (var j = 0; j < ids.length; ++j) {
+        var w = p.widgetById(ids[j]);
+        if (w && w.type === "org.apexos.startmenu") {
+            startPos = j;
+            break;
+        }
+    }
+    if (startPos > 0) {
+        for (var k = 0; k < startPos; ++k) {
+            var sp = p.widgetById(ids[k]);
+            if (sp && sp.type === "org.kde.plasma.panelspacer") {
+                sp.currentConfigGroup = ["General"];
+                sp.writeConfig("expanding", ${EXPAND_BOOL});
+                sp.writeConfig("length", 0);
+            }
+        }
+    }
+}
+EOF
+)"
+
+"${QDBUS}" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "${JS_SCRIPT}" >/dev/null 2>&1 || true

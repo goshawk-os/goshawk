@@ -1,0 +1,127 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@source ".";
+
+@layer base {
+  :root {
+    --lb-font-sans: "Plus Jakarta Sans", "Manrope", "Noto Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --lb-font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--lb-font-sans);
+  }
+}
+
+.font-mono-num {
+  font-family: var(--lb-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Refined desktop scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.42);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* Custom sleek range inputs for scrubber, volume, cover zoom & EQ */
+input[type="range"].lb-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].lb-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(113, 113, 122, 0.34);
+}
+
+.dark input[type="range"].lb-slider::-webkit-slider-runnable-track {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+input[type="range"].lb-slider.lb-slider-overlay::-webkit-slider-runnable-track {
+  background: transparent;
+}
+
+input[type="range"].lb-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(113, 113, 122, 0.34);
+}
+
+.dark input[type="range"].lb-slider::-moz-range-track {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+input[type="range"].lb-slider.lb-slider-overlay::-moz-range-track {
+  background: transparent;
+}
+
+input[type="range"].lb-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 2px solid #f59e0b;
+  margin-top: -4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].lb-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 2px solid #f59e0b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].lb-slider:hover::-webkit-slider-thumb,
+input[type="range"].lb-slider:hover::-moz-range-thumb {
+  transform: scale(1.18);
+}
+
+@keyframes lb-eq-bar {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+
+.lb-playing-bar {
+  transform-origin: bottom;
+  animation: lb-eq-bar 0.85s ease-in-out infinite;
+}

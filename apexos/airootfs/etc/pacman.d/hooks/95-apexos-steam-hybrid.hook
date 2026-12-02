@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = steam
+
+[Action]
+Description = Keeping Steam client UI responsive on hybrid Optimus/PRIME laptops...
+When = PostTransaction
+Exec = /usr/bin/sed -i 's/^PrefersNonDefaultGPU=true/PrefersNonDefaultGPU=false/' /usr/share/applications/steam.desktop

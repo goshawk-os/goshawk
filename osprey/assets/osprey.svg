@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1B283C"/>
+      <stop offset="55%" stop-color="#0F1726"/>
+      <stop offset="100%" stop-color="#090E18"/>
+    </linearGradient>
+    <linearGradient id="wingA" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60CDFF"/>
+      <stop offset="100%" stop-color="#0A84FF"/>
+    </linearGradient>
+    <linearGradient id="wingB" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg)" stroke="#38BDF8" stroke-opacity="0.28" stroke-width="2"/>
+  <!-- Overlapping Coherence Window Frames -->
+  <rect x="24" y="34" width="46" height="34" rx="8" fill="#0A84FF" fill-opacity="0.18" stroke="url(#wingA)" stroke-width="2.5"/>
+  <rect x="56" y="54" width="48" height="38" rx="8" fill="#818CF8" fill-opacity="0.18" stroke="url(#wingB)" stroke-width="2.5"/>
+  <!-- Stylized Osprey Swoop Connecting Both Worlds -->
+  <path d="M22 76 C38 42, 66 28, 104 34 C82 44, 68 58, 56 84 C48 70, 36 68, 22 76 Z" fill="url(#wingA)" fill-opacity="0.92"/>
+  <path d="M48 92 C64 72, 82 62, 106 58 C88 70, 76 82, 64 98 C59 92, 54 91, 48 92 Z" fill="url(#wingB)" fill-opacity="0.88"/>
+</svg>

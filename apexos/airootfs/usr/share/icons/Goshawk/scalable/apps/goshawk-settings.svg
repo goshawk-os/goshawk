@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="metalBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E5E8EE"/>
+      <stop offset="50%" stop-color="#BFC5D0"/>
+      <stop offset="100%" stop-color="#8C93A0"/>
+    </linearGradient>
+    <linearGradient id="innerWell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#30343C"/>
+      <stop offset="100%" stop-color="#4A505C"/>
+    </linearGradient>
+    <linearGradient id="gearGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#C7CDD8"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="26" ry="26" fill="url(#metalBg)"/>
+  <circle cx="64" cy="64" r="42" fill="url(#innerWell)"/>
+  <!-- Precision gear teeth -->
+  <g transform="translate(64,64)" fill="url(#gearGrad)">
+    <g id="teeth">
+      <rect x="-5.5" y="-39" width="11" height="14" rx="3"/>
+      <rect x="-5.5" y="25" width="11" height="14" rx="3"/>
+      <rect x="-39" y="-5.5" width="14" height="11" rx="3"/>
+      <rect x="25" y="-5.5" width="14" height="11" rx="3"/>
+    </g>
+    <g transform="rotate(30)">
+      <rect x="-5.5" y="-39" width="11" height="14" rx="3"/>
+      <rect x="-5.5" y="25" width="11" height="14" rx="3"/>
+      <rect x="-39" y="-5.5" width="14" height="11" rx="3"/>
+      <rect x="25" y="-5.5" width="14" height="11" rx="3"/>
+    </g>
+    <g transform="rotate(60)">
+      <rect x="-5.5" y="-39" width="11" height="14" rx="3"/>
+      <rect x="-5.5" y="25" width="11" height="14" rx="3"/>
+      <rect x="-39" y="-5.5" width="14" height="11" rx="3"/>
+      <rect x="25" y="-5.5" width="14" height="11" rx="3"/>
+    </g>
+    <circle cx="0" cy="0" r="28" fill="url(#gearGrad)"/>
+    <circle cx="0" cy="0" r="18" fill="url(#innerWell)"/>
+    <!-- Inner spokes -->
+    <rect x="-3" y="-20" width="6" height="40" rx="2" fill="url(#gearGrad)"/>
+    <rect x="-3" y="-20" width="6" height="40" rx="2" transform="rotate(60)" fill="url(#gearGrad)"/>
+    <rect x="-3" y="-20" width="6" height="40" rx="2" transform="rotate(120)" fill="url(#gearGrad)"/>
+    <circle cx="0" cy="0" r="9.5" fill="url(#gearGrad)"/>
+    <circle cx="0" cy="0" r="4.5" fill="#4A505C"/>
+  </g>
+  <rect x="9" y="9" width="110" height="110" rx="25" ry="25" fill="none" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="2"/>
+</svg>

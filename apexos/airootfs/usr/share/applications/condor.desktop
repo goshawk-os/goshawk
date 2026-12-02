@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Condor
+GenericName=App Manager
+Comment=Modern app manager for installing, dragging & dropping, updating, and uninstalling apps on Goshawk OS
+Exec=/usr/local/bin/condor %f
+Icon=condor
+Terminal=false
+Categories=System;PackageManager;Settings;
+Keywords=apps;store;software;install;uninstall;flatpak;appimage;pacman;aur;packages;condor;discover;
+StartupNotify=true
+StartupWMClass=condor
+MimeType=application/vnd.appimage;application/x-iso9660-appimage;application/vnd.flatpak;application/vnd.flatpak.ref;application/zstd;application/x-zstd-compressed-tar;

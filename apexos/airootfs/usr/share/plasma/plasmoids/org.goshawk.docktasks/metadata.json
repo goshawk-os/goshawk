@@ -1,0 +1,22 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "hello@goshawk-os.com",
+                "Name": "Goshawk OS"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "Icons-only task manager and dock for Goshawk OS with adjustable icon size, spacing, and hover magnification.",
+        "Icon": "preferences-system-windows",
+        "Id": "org.goshawk.docktasks",
+        "License": "GPL-3.0-or-later",
+        "Name": "Goshawk Dock Task Manager",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.multitasking"
+    ]
+}

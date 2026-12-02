@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3840 2160" width="3840" height="2160">
+  <defs>
+    <linearGradient id="sky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#071124"/>
+      <stop offset="45%" stop-color="#0d2240"/>
+      <stop offset="100%" stop-color="#0a1529"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="72%" cy="26%" r="52%">
+      <stop offset="0%" stop-color="#1e90ff" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#0b4f8c" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#071124" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="24%" cy="74%" r="48%">
+      <stop offset="0%" stop-color="#0ea5a4" stop-opacity="0.38"/>
+      <stop offset="60%" stop-color="#0c4a6e" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#071124" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ribbon1" x1="0%" y1="0%" x2="100%" y2="85%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.52"/>
+      <stop offset="45%" stop-color="#2563eb" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0.12"/>
+    </linearGradient>
+    <linearGradient id="ribbon2" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.44"/>
+      <stop offset="55%" stop-color="#0284c7" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.10"/>
+    </linearGradient>
+    <linearGradient id="ribbon3" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1d4ed8" stop-opacity="0.40"/>
+      <stop offset="50%" stop-color="#06b6d4" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.42"/>
+    </linearGradient>
+    <filter id="blurSoft" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="42"/>
+    </filter>
+  </defs>
+  <rect width="3840" height="2160" fill="url(#sky)"/>
+  <rect width="3840" height="2160" fill="url(#glow1)"/>
+  <rect width="3840" height="2160" fill="url(#glow2)"/>
+  <path d="M -200 1560 C 560 940, 1420 1760, 2240 1120 C 2880 620, 3420 920, 4040 420 L 4040 2360 L -200 2360 Z" fill="url(#ribbon1)" filter="url(#blurSoft)"/>
+  <path d="M -200 1240 C 620 1620, 1520 760, 2460 1260 C 3140 1620, 3560 1140, 4040 860 L 4040 2360 L -200 2360 Z" fill="url(#ribbon2)" filter="url(#blurSoft)"/>
+  <path d="M -200 1820 C 780 1280, 1820 1980, 2740 1420 C 3280 1090, 3620 1240, 4040 1020 L 4040 2360 L -200 2360 Z" fill="url(#ribbon3)"/>
+  <path d="M -200 1836 C 780 1296, 1820 1996, 2740 1436 C 3280 1106, 3620 1256, 4040 1036" fill="none" stroke="#93c5fd" stroke-opacity="0.32" stroke-width="5"/>
+</svg>

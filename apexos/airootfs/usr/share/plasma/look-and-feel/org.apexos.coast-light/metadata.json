@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "hello@goshawk-os.com",
+                "Name": "Goshawk OS"
+            }
+        ],
+        "Category": "Global Themes (Plasma)",
+        "Description": "macOS-inspired frosted alabaster light layout with global top menu bar, left circular window controls, translucent Kvantum skinning for Dolphin and System Settings, magnifying glass dock, and paged Goshawk App Grid launcher.",
+        "Id": "org.apexos.coast-light",
+        "License": "GPL-3.0-or-later",
+        "Name": "Goshawk Coast Light",
+        "Version": "1.0"
+    }
+}

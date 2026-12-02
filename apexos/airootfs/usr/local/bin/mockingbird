@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Mockingbird — Parallels-Inspired Virtualization & Windows Coherence Studio for Goshawk OS
+set -u
+
+export QT_AUTO_SCREEN_SCALE_FACTOR="${QT_AUTO_SCREEN_SCALE_FACTOR:-1}"
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-kde}"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "/usr/local/lib/mockingbird/mockingbird_app.py" ]]; then
+  APP_SCRIPT="/usr/local/lib/mockingbird/mockingbird_app.py"
+elif [[ -f "${HOME}/.local/lib/mockingbird/mockingbird_app.py" ]]; then
+  APP_SCRIPT="${HOME}/.local/lib/mockingbird/mockingbird_app.py"
+else
+  APP_SCRIPT="${SCRIPT_DIR}/../lib/mockingbird/mockingbird_app.py"
+fi
+
+LOG_DIR="${XDG_CACHE_HOME:-${HOME}/.cache}"
+mkdir -p "${LOG_DIR}" 2>/dev/null || true
+LOG_FILE="${LOG_DIR}/mockingbird.log"
+
+run_app() {
+  if [[ -t 2 ]]; then
+    python3 "${APP_SCRIPT}" "$@" 2> >(tee "${LOG_FILE}" >&2)
+  else
+    python3 "${APP_SCRIPT}" "$@" 2>"${LOG_FILE}"
+  fi
+}
+
+START_TS="$(date +%s)"
+run_app "$@"
+RC=$?
+END_TS="$(date +%s)"
+
+if [[ "${RC}" -ne 0 && $((END_TS - START_TS)) -lt 6 && "${MOCKINGBIRD_SAFE_STYLE:-0}" != "1" ]]; then
+  echo "[mockingbird] Primary launch exited (${RC}); retrying with safe Fusion style..." >>"${LOG_FILE}"
+  MOCKINGBIRD_SAFE_STYLE=1 QT_STYLE_OVERRIDE=Fusion run_app "$@"
+  RC=$?
+fi
+
+if [[ "${RC}" -ne 0 && ! -t 2 && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+  ERR_SNIPPET="$(tail -n 12 "${LOG_FILE}" 2>/dev/null || true)"
+  MSG="Mockingbird could not start (code ${RC}).
+
+Make sure PyQt6 is installed:
+  sudo pacman -S --needed python python-pyqt6
+
+Log (${LOG_FILE}):
+${ERR_SNIPPET}"
+  if command -v kdialog >/dev/null 2>&1; then
+    kdialog --title "Mockingbird" --error "${MSG}" >/dev/null 2>&1 &
+  elif command -v notify-send >/dev/null 2>&1; then
+    notify-send -u critical "Mockingbird failed to start" "See ${LOG_FILE}" >/dev/null 2>&1 || true
+  fi
+fi
+
+exit "${RC}"

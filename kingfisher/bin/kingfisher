@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Kingfisher — Standalone Offline Photo & Digital Art Studio Launcher for Goshawk OS.
+
+Starts a tiny localhost-only (127.0.0.1) static file server on a random free port,
+auto-detects the active KDE Plasma Dark/Light theme, supports opening local images
+or PSD files passed from Dolphin ("Open With -> Kingfisher"), and launches Brave
+(or Chromium/Chrome/Vivaldi/Edge) in clean borderless standalone app-window mode.
+"""
+
+from __future__ import annotations
+
+import functools
+import http.server
+import mimetypes
+import os
+import secrets
+import shutil
+import socketserver
+import subprocess
+import sys
+import threading
+import urllib.parse
+from pathlib import Path
+
+
+APP_NAME = "Kingfisher"
+VERSION = "1.0.0"
+
+
+def resolve_web_root() -> Path:
+    candidates = [
+        Path("/usr/local/share/kingfisher/web"),
+        Path(__file__).resolve().parent.parent / "web",
+    ]
+    for p in candidates:
+        if (p / "index.html").is_file():
+            return p
+    return candidates[0]
+
+
+def detect_kde_theme() -> str:
+    """Read ~/.config/kdeglobals to match Goshawk OS Dark or Light theme automatically."""
+    kdeglobals = Path.home() / ".config" / "kdeglobals"
+    if not kdeglobals.exists():
+        return "dark"
+    try:
+        text = kdeglobals.read_text(encoding="utf-8", errors="ignore")
+        for line in text.splitlines():
+            s = line.strip()
+            if s.lower().startswith("colorscheme="):
+                val = s.split("=", 1)[1].strip().lower()
+                if "light" in val or "bright" in val or "breezeclassic" in val or val == "breeze":
+                    return "light"
+                if "dark" in val:
+                    return "dark"
+    except OSError:
+        pass
+    return "dark"
+
+
+def find_app_browser() -> list[str] | None:
+    """Find a Chromium-family browser supporting clean borderless --app= windows."""
+    candidates = [
+        "brave",
+        "brave-browser",
+        "brave-bin",
+        "chromium",
+        "google-chrome",
+        "google-chrome-stable",
+        "vivaldi",
+        "vivaldi-stable",
+        "microsoft-edge",
+        "microsoft-edge-stable",
+    ]
+    for bin_name in candidates:
+        found = shutil.which(bin_name)
+        if found:
+            return [found]
+    return None
+
+
+class KingfisherHTTPHandler(http.server.SimpleHTTPRequestHandler):
+    """Serves Kingfisher's static offline UI and an optional one-time initial file."""
+
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".html": "text/html; charset=utf-8",
+        ".js": "application/javascript; charset=utf-8",
+        ".mjs": "application/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".ico": "image/x-icon",
+        ".woff2": "font/woff2",
+        ".json": "application/json; charset=utf-8",
+    }
+
+    initial_file: Path | None = None
+    initial_token: str | None = None
+
+    def log_message(self, format: str, *args) -> None:  # noqa: A002
+        # Keep stdout/stderr quiet unless KINGFISHER_DEBUG=1
+        if os.environ.get("KINGFISHER_DEBUG") == "1":
+            super().log_message(format, *args)
+
+    def end_headers(self) -> None:
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        super().end_headers()
+
+    def do_GET(self) -> None:  # noqa: N802
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/initial-file":
+            qs = urllib.parse.parse_qs(parsed.query)
+            token = (qs.get("token") or [""])[0]
+            if (
+                not self.initial_file
+                or not self.initial_token
+                or not secrets.compare_digest(token, self.initial_token)
+                or not self.initial_file.is_file()
+            ):
+                self.send_error(404, "File not available")
+                return
+            try:
+                data = self.initial_file.read_bytes()
+            except OSError:
+                self.send_error(403, "Could not read file")
+                return
+            mime, _ = mimetypes.guess_type(self.initial_file.name)
+            if self.initial_file.suffix.lower() == ".psd":
+                mime = "application/octet-stream"
+            self.send_response(200)
+            self.send_header("Content-Type", mime or "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if parsed.path == "/api/health":
+            payload = b'{"ok":true,"app":"Kingfisher"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        super().do_GET()
+
+
+class LocalThreadingServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def main() -> int:
+    web_root = resolve_web_root()
+    if not (web_root / "index.html").is_file():
+        print(
+            f"Kingfisher web assets not found at {web_root}. Please run ./install.sh first.",
+            file=sys.stderr,
+        )
+        return 1
+
+    # Optional initial image/PSD file passed via CLI or Dolphin "Open With -> Kingfisher"
+    initial_file: Path | None = None
+    initial_token: str | None = None
+    for arg in sys.argv[1:]:
+        if arg.startswith("-"):
+            continue
+        candidate = Path(arg).expanduser()
+        if candidate.is_file():
+            initial_file = candidate.resolve()
+            initial_token = secrets.token_urlsafe(24)
+            break
+
+    handler_cls = type(
+        "BoundKingfisherHandler",
+        (KingfisherHTTPHandler,),
+        {
+            "initial_file": initial_file,
+            "initial_token": initial_token,
+        },
+    )
+    handler = functools.partial(handler_cls, directory=str(web_root))
+
+    # Bind strictly to 127.0.0.1 on an ephemeral free port (never exposed to the network)
+    server = LocalThreadingServer(("127.0.0.1", 0), handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    theme = detect_kde_theme()
+    query: dict[str, str] = {"theme": theme}
+    if initial_file and initial_token:
+        query["token"] = initial_token
+        query["name"] = initial_file.name
+    url = f"http://127.0.0.1:{port}/?{urllib.parse.urlencode(query)}"
+
+    profile_dir = Path.home() / ".local" / "share" / "kingfisher" / "profile"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+
+    browser = find_app_browser()
+    try:
+        if browser:
+            cmd = [
+                *browser,
+                f"--app={url}",
+                "--class=kingfisher",
+                "--name=kingfisher",
+                f"--user-data-dir={profile_dir}",
+                "--window-size=1440,900",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-sync",
+                "--disable-features=TranslateUI",
+            ]
+            # Wait for the standalone window to close so the localhost server exits cleanly too
+            proc = subprocess.run(cmd, check=False)
+            return proc.returncode
+        else:
+            # Fallback to default browser if no Chromium/Brave browser is installed
+            subprocess.Popen(["xdg-open", url], start_new_session=True)
+            print(f"Kingfisher running at {url} (press Ctrl+C to stop)")
+            thread.join()
+            return 0
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Vulture — Crash-Resilient Launcher
+# Automatically falls back to Fusion style if a theme plugin clashes with a Qt6 update,
+# and logs errors to ~/.cache/vulture.log instead of failing silently.
+set -u
+
+export QT_AUTO_SCREEN_SCALE_FACTOR="${QT_AUTO_SCREEN_SCALE_FACTOR:-1}"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -d "/usr/local/lib/vulture/goshawk_cleaner" ]]; then
+  LIB_ROOT="/usr/local/lib/vulture"
+elif [[ -d "/usr/local/lib/goshawk-cleaner/goshawk_cleaner" ]]; then
+  LIB_ROOT="/usr/local/lib/goshawk-cleaner"
+else
+  LIB_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+fi
+export PYTHONPATH="${LIB_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
+
+LOG_DIR="${XDG_CACHE_HOME:-${HOME}/.cache}"
+mkdir -p "${LOG_DIR}" 2>/dev/null || true
+LOG_FILE="${LOG_DIR}/vulture.log"
+
+run_cleaner() {
+  if [[ -t 2 ]]; then
+    python3 -m goshawk_cleaner "$@" 2> >(tee "${LOG_FILE}" >&2)
+  else
+    python3 -m goshawk_cleaner "$@" 2>"${LOG_FILE}"
+  fi
+}
+
+START_TS="$(date +%s)"
+run_cleaner "$@"
+RC=$?
+END_TS="$(date +%s)"
+
+if [[ "${RC}" -ne 0 && $((END_TS - START_TS)) -lt 6 && "${VULTURE_SAFE_STYLE:-0}" != "1" ]]; then
+  echo "[vulture] Primary launch exited (${RC}); retrying with safe Fusion style..." >>"${LOG_FILE}"
+  VULTURE_SAFE_STYLE=1 QT_STYLE_OVERRIDE=Fusion run_cleaner "$@"
+  RC=$?
+fi
+
+if [[ "${RC}" -ne 0 && ! -t 2 && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+  ERR_SNIPPET="$(tail -n 12 "${LOG_FILE}" 2>/dev/null || true)"
+  MSG="Vulture could not start (code ${RC}).
+
+Make sure PyQt6 is installed:
+  sudo pacman -S --needed python python-pyqt6
+
+Log (${LOG_FILE}):
+${ERR_SNIPPET}"
+  if command -v kdialog >/dev/null 2>&1; then
+    kdialog --title "Vulture" --error "${MSG}" >/dev/null 2>&1 &
+  elif command -v notify-send >/dev/null 2>&1; then
+    notify-send -u critical "Vulture failed to start" "See ${LOG_FILE}" >/dev/null 2>&1 || true
+  fi
+fi
+
+exit "${RC}"

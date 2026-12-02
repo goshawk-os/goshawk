@@ -1,0 +1,26 @@
+{
+  "KPlugin": {
+    "Authors": [
+      {
+        "Email": "hello@goshawk-os.com",
+        "Name": "Goshawk OS"
+      }
+    ],
+    "Category": "Plasma Style",
+    "Description": "Liquid-glass dark Plasma style with 18px rounded floating dock and translucent top menu bar for Goshawk Coast Dark.",
+    "EnabledByDefault": true,
+    "Id": "GoshawkCoastDark",
+    "License": "GPL-3.0-or-later",
+    "Name": "Goshawk Coast Dark",
+    "Version": "1.0",
+    "Website": "https://goshawk-os.com"
+  },
+  "X-Plasma-API": "5.0",
+  "ContrastEffect": {
+    "enabled": false
+  },
+  "BlurBehindEffect": {
+    "enabled": true
+  },
+  "FallbackTheme": "breeze-dark"
+}

@@ -1,0 +1,9 @@
+NAME="Goshawk OS"
+PRETTY_NAME="Goshawk OS Gaming Edition"
+ID=goshawk
+ID_LIKE="arch"
+BUILD_ID=rolling
+ANSI_COLOR="38;2;56;189;248"
+HOME_URL="https://goshawk-os.com"
+SUPPORT_URL="https://goshawk-os.com/forum"
+LOGO=apexos-logo

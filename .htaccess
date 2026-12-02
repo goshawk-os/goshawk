@@ -1,0 +1,43 @@
+# Apache / LiteSpeed / Passenger Configuration for goshawk-os.com on iFastNet cPanel
+# Ensure large uploads are accepted without 413 Content Too Large
+LimitRequestBody 104857600
+
+# GOSHAWK_HTTPS_ENFORCEMENT_BEGIN
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # 1. Single-hop 301 Permanent Redirect: all HTTP requests (apex & www) -> https://goshawk-os.com
+    # Proxy-safe across cPanel Apache, LiteSpeed, OpenResty/Nginx, and Cloudflare
+    RewriteCond %{HTTP_HOST} ^(www\.)?goshawk-os\.com$ [NC]
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteCond %{HTTP:CF-Visitor} !https [NC]
+    RewriteRule ^ https://goshawk-os.com%{REQUEST_URI} [R=301,L,NE]
+
+    # 2. Canonical Host 301 Permanent Redirect: https://www.goshawk-os.com -> https://goshawk-os.com
+    RewriteCond %{HTTP_HOST} ^www\.goshawk-os\.com$ [NC]
+    RewriteRule ^ https://goshawk-os.com%{REQUEST_URI} [R=301,L,NE]
+
+    # Do not rewrite static robots.txt once on canonical HTTPS
+    RewriteRule ^robots\.txt$ - [L]
+    # Pass all other requests to the cPanel Node.js application (app.js)
+</IfModule>
+# GOSHAWK_HTTPS_ENFORCEMENT_END
+
+<IfModule mod_mime.c>
+    AddType text/plain .txt
+    AddType application/xml .xml
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" env=HTTPS
+    Header set Content-Security-Policy "upgrade-insecure-requests"
+    Header set X-Content-Type-Options "nosniff"
+
+    # Prevent browsers and proxies from caching index.html so updates appear immediately
+    <FilesMatch "^(index\.html)?$">
+        Header set Cache-Control "no-cache, no-store, must-revalidate, max-age=0"
+        Header set Pragma "no-cache"
+        Header set Expires "0"
+    </FilesMatch>
+</IfModule>

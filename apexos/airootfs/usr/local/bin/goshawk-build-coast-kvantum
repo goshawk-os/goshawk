@@ -1,0 +1,353 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Build full-fidelity macOS Coast GoshawkCoastDark & GoshawkCoastLight Kvantum
+# themes from Arch's built-in KvMojave / KvMojaveLight (falling back to
+# KvGnomeDark / KvArcDark / KvGnome / KvArc).
+#
+# - Preserves all 150+ native Qt6 macOS SVG widget elements (rounded sidebar
+#   pills, segmented toolbar buttons, sleek pill scrollbars).
+# - Creates real frosted translucent glass KWin blur on Dolphin's Places sidebar
+#   (#17181D dark / #E9ECF1 light) paired with a crisp elevated file view
+#   (#1E1F24 dark / #FFFFFF light) and unified headerbar (#25262C / #F5F6F8).
+# - Neutralizes Mojave's thick blue focus oval rings on line-edits, search
+#   boxes, combos, and focused links so they match default Goshawk's subtle look.
+# - Keeps Dolphin's footer KCapacityBar free-space counter 100% uncropped.
+# ==============================================================================
+set -euo pipefail
+
+if [[ ! -d /usr/share/Kvantum ]] || ! command -v python3 >/dev/null 2>&1; then
+  exit 0
+fi
+
+python3 - <<'PY'
+import configparser, pathlib, re, shutil
+import xml.etree.ElementTree as ET
+
+root = pathlib.Path("/usr/share/Kvantum")
+specs = [
+    (
+        "GoshawkCoastDark",
+        ["KvMojave", "KvGnomeDark", "KvArcDark", "KvFlat", "KvDefault"],
+        34,
+        "#17181d",
+        "#25262c",
+        "#0a84ff",
+        "#525660",
+        True,
+        {
+            "window.color": "#17181d",
+            "inactive.window.color": "#15161b",
+            "base.color": "#1e1f24",
+            "inactive.base.color": "#1c1d22",
+            "alt.base.color": "#25262c",
+            "button.color": "#303138",
+            "light.color": "#444650",
+            "mid.light.color": "#363842",
+            "dark.color": "#121318",
+            "mid.color": "#282a32",
+            "highlight.color": "#0a84ff",
+            "inactive.highlight.color": "#363944",
+            "text.color": "#f5f5f7",
+            "inactive.text.color": "#c8c8d0",
+            "window.text.color": "#f5f5f7",
+            "inactive.window.text.color": "#a8a8b2",
+            "button.text.color": "#f5f5f7",
+            "disabled.text.color": "#787882",
+            "tooltip.text.color": "#f5f5f7",
+            "highlight.text.color": "#ffffff",
+            "link.color": "#409cff",
+            "link.visited.color": "#c4b5fd",
+            "progress.indicator.text.color": "#ffffff",
+        },
+    ),
+    (
+        "GoshawkCoastLight",
+        ["KvMojaveLight", "KvGnome", "KvArc", "KvFlatLight", "KvDefault"],
+        26,
+        "#e9ecf1",
+        "#f5f6f8",
+        "#007aff",
+        "#b4bac4",
+        False,
+        {
+            "window.color": "#e9ecf1",
+            "inactive.window.color": "#e4e7ec",
+            "base.color": "#ffffff",
+            "inactive.base.color": "#fcfcfd",
+            "alt.base.color": "#f5f6f8",
+            "button.color": "#ffffff",
+            "light.color": "#ffffff",
+            "mid.light.color": "#ebedf2",
+            "dark.color": "#c7cbd4",
+            "mid.color": "#d8dce4",
+            "highlight.color": "#007aff",
+            "inactive.highlight.color": "#d4dae4",
+            "text.color": "#1d1d1f",
+            "inactive.text.color": "#48484e",
+            "window.text.color": "#1d1d1f",
+            "inactive.window.text.color": "#5c5c64",
+            "button.text.color": "#1d1d1f",
+            "disabled.text.color": "#8e8e96",
+            "tooltip.text.color": "#1d1d1f",
+            "highlight.text.color": "#ffffff",
+            "link.color": "#007aff",
+            "link.visited.color": "#6e56cf",
+            "progress.indicator.text.color": "#ffffff",
+        },
+    ),
+]
+
+HEX_RE = re.compile(r"#([0-9a-fA-F]{6})\b")
+
+def is_bluish(hex_str: str) -> bool:
+    h = hex_str.lstrip("#")
+    if len(h) != 6:
+        return False
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return b >= 140 and (b - r) >= 45
+
+def set_style_prop(node, prop: str, value: str) -> None:
+    style = node.attrib.get("style", "")
+    if style:
+        style = re.sub(rf"(?<![a-zA-Z-]){re.escape(prop)}:[^;]+;?", "", style)
+        style = style.rstrip(";")
+        node.attrib["style"] = (style + ";" if style else "") + f"{prop}:{value}"
+    else:
+        node.attrib[prop] = value
+
+def neutralize_blue_in_node(node, neutral_hex: str) -> bool:
+    changed = False
+    style = node.attrib.get("style", "")
+    if style:
+        def repl(m):
+            nonlocal changed
+            if is_bluish(m.group(0)):
+                changed = True
+                return neutral_hex
+            return m.group(0)
+        new_style = HEX_RE.sub(repl, style)
+        # Keep focus borders subtle (max 1px) so they never look like thick ovals
+        new_style = re.sub(r"stroke-width:\s*[2-9](?:\.\d+)?", "stroke-width:1", new_style)
+        if new_style != style:
+            node.attrib["style"] = new_style
+            changed = True
+    for attr in ("stroke", "fill", "stop-color"):
+        val = node.attrib.get(attr, "")
+        if val.startswith("#") and is_bluish(val):
+            node.attrib[attr] = neutral_hex
+            changed = True
+    sw = node.attrib.get("stroke-width", "")
+    try:
+        if sw and float(sw) > 1.25:
+            node.attrib["stroke-width"] = "1"
+            changed = True
+    except Exception:
+        pass
+    return changed
+
+def tint_blue_in_node(node, accent_hex: str) -> bool:
+    changed = False
+    style = node.attrib.get("style", "")
+    if style:
+        def repl(m):
+            nonlocal changed
+            if is_bluish(m.group(0)):
+                changed = True
+                return accent_hex
+            return m.group(0)
+        new_style = HEX_RE.sub(repl, style)
+        if new_style != style:
+            node.attrib["style"] = new_style
+            changed = True
+    for attr in ("stroke", "fill", "stop-color"):
+        val = node.attrib.get(attr, "")
+        if val.startswith("#") and is_bluish(val):
+            node.attrib[attr] = accent_hex
+            changed = True
+    return changed
+
+def patch_coast_svg(svg_path: pathlib.Path, win_hex: str, toolbar_hex: str, accent_hex: str, neutral_focus_hex: str) -> None:
+    try:
+        raw = svg_path.read_text(encoding="utf-8")
+        for prefix, uri in re.findall(r'xmlns(?::([a-zA-Z0-9_-]+))?="([^"]+)"', raw):
+            ET.register_namespace(prefix, uri)
+        tree = ET.parse(svg_path)
+        svg_root = tree.getroot()
+
+        window_ids = {"window-normal", "window-normal-inactive", "window-active", "window-inactive", "window-translucent"}
+        toolbar_ids = {"toolbar-normal", "toolbar-normal-inactive", "menubar-normal", "menubar-normal-inactive"}
+        neutral_focus_prefixes = (
+            "focus",
+            "lineedit-focused",
+            "combo-focused",
+            "spin-focused",
+            "button-focused",
+            "tbutton-focused",
+            "tab-focused",
+            "checkbox-focused",
+            "radio-focused",
+            "generic-frame-focused",
+        )
+        accent_prefixes = (
+            "menuitem-focused",
+            "itemview-toggled",
+            "itemview-pressed",
+            "itemview-focused",
+            "progress-indicator",
+            "slider-focused",
+            "button-pressed",
+            "button-toggled",
+        )
+
+        # Also check linearGradient / radialGradient stops used by focus rects
+        changed = False
+        for el in svg_root.iter():
+            el_id = (el.attrib.get("id") or "").lower()
+            if not el_id:
+                continue
+
+            if el_id in window_ids:
+                for node in [el] + list(el.iter()):
+                    tag = node.tag.split("}")[-1]
+                    if tag in ("rect", "path", "polygon"):
+                        set_style_prop(node, "fill", win_hex)
+                        set_style_prop(node, "fill-opacity", "1")
+                        set_style_prop(node, "opacity", "1")
+                        changed = True
+            elif el_id in toolbar_ids:
+                for node in [el] + list(el.iter()):
+                    tag = node.tag.split("}")[-1]
+                    if tag in ("rect", "path", "polygon"):
+                        set_style_prop(node, "fill", toolbar_hex)
+                        set_style_prop(node, "fill-opacity", "0.94")
+                        set_style_prop(node, "opacity", "1")
+                        changed = True
+            elif any(el_id.startswith(p) for p in neutral_focus_prefixes):
+                for node in [el] + list(el.iter()):
+                    if neutralize_blue_in_node(node, neutral_focus_hex):
+                        changed = True
+            elif any(el_id.startswith(p) for p in accent_prefixes):
+                for node in [el] + list(el.iter()):
+                    if tint_blue_in_node(node, accent_hex):
+                        changed = True
+
+        if changed:
+            tree.write(svg_path, encoding="utf-8", xml_declaration=True)
+    except Exception:
+        pass
+
+for target_name, candidates, opacity_drop, win_hex, toolbar_hex, accent_hex, neutral_focus_hex, is_dark, palette in specs:
+    src_dir = None
+    src_name = ""
+    for cand in candidates:
+        d = root / cand
+        if (d / f"{cand}.svg").is_file() and (d / f"{cand}.kvconfig").is_file():
+            src_dir = d
+            src_name = cand
+            break
+    if src_dir is None:
+        continue
+
+    dst_dir = root / target_name
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    dst_svg = dst_dir / f"{target_name}.svg"
+    shutil.copyfile(src_dir / f"{src_name}.svg", dst_svg)
+    patch_coast_svg(dst_svg, win_hex, toolbar_hex, accent_hex, neutral_focus_hex)
+
+    cfg = configparser.ConfigParser(interpolation=None)
+    cfg.optionxform = str
+    cfg.read(src_dir / f"{src_name}.kvconfig", encoding="utf-8")
+
+    if cfg.has_section("General"):
+        cfg.remove_section("General")
+    if not cfg.has_section("%General"):
+        cfg.add_section("%General")
+
+    cfg.set("%General", "author", "Goshawk OS")
+    cfg.set("%General", "composite", "true")
+    cfg.set("%General", "translucent_windows", "true")
+    cfg.set("%General", "blurring", "true")
+    cfg.set("%General", "popup_blurring", "true")
+    cfg.set("%General", "reduce_window_opacity", str(opacity_drop))
+    cfg.set("%General", "reduce_menu_opacity", "14")
+    cfg.set("%General", "opaque", "kscreenlocker,kwin,plasmashell,vlc,brave,steam,obs")
+    cfg.set("%General", "animate_states", "true")
+    cfg.set("%General", "no_window_pattern", "true")
+    cfg.set("%General", "toolbar_interior_spacing", "0")
+    cfg.set("%General", "toolbar_item_spacing", "4")
+    cfg.set("%General", "merge_menubar_with_toolbar", "true")
+    cfg.set("%General", "layout_margin", "3")
+    cfg.set("%General", "scroll_arrows", "false")
+    cfg.set("%General", "transient_scrollbar", "true")
+    cfg.set("%General", "scrollbar_in_view", "true")
+    cfg.set("%General", "scroll_width", "10")
+    cfg.set("%General", "combo_focus_rect", "false")
+    cfg.set("%General", "respect_DE", "true")
+
+    if not cfg.has_section("GeneralColors"):
+        cfg.add_section("GeneralColors")
+    for k, v in palette.items():
+        cfg.set("GeneralColors", k, v)
+
+    # Remove Mojave's separate focus-frame blue oval on widgets/links
+    if cfg.has_section("Focus"):
+        cfg.set("Focus", "frame", "false")
+        cfg.set("Focus", "interior", "false")
+
+    if not is_dark:
+        for sec in cfg.sections():
+            if sec in ("%General", "GeneralColors", "Hacks", "MenuItem", "HeaderSection", "ItemView"):
+                continue
+            for opt in ("text.normal.color", "text.focus.color", "text.press.color", "text.toggle.color"):
+                if cfg.has_option(sec, opt):
+                    val = cfg.get(sec, opt).strip().lower()
+                    if val in ("white", "#fff", "#ffffff") or val.startswith("#f") or val.startswith("#e") or val.startswith("#d"):
+                        cfg.set(sec, opt, "#1d1d1f")
+
+    if not cfg.has_section("Window"):
+        cfg.add_section("Window")
+    cfg.set("Window", "interior", "true")
+    cfg.set("Window", "frame", "false")
+    for side in ("top", "bottom", "left", "right"):
+        cfg.set("Window", f"frame.{side}", "0")
+
+    # Keep Toolbar tinted seamlessly with Aurorae titlebar; keep Dock/DockTitle transparent so Dolphin Places sidebar shows real frosted glass!
+    if not cfg.has_section("Toolbar"):
+        cfg.add_section("Toolbar")
+    cfg.set("Toolbar", "interior", "true")
+    cfg.set("Toolbar", "frame", "false")
+    for side in ("top", "bottom", "left", "right"):
+        cfg.set("Toolbar", f"frame.{side}", "0")
+
+    for sec in ("MenuBar", "Dock", "DockTitle"):
+        if not cfg.has_section(sec):
+            cfg.add_section(sec)
+        cfg.set(sec, "frame", "false")
+        cfg.set(sec, "interior", "false")
+        for side in ("top", "bottom", "left", "right"):
+            cfg.set(sec, f"frame.{side}", "0")
+        cfg.set(sec, "frame.expansion", "0")
+
+    # Crisp white text on Coast Blue sidebar / menu selection pills
+    for sec in ("ItemView", "MenuItem"):
+        if cfg.has_section(sec):
+            cfg.set(sec, "text.press.color", "#ffffff")
+            cfg.set(sec, "text.toggle.color", "#ffffff")
+            if sec == "MenuItem":
+                cfg.set(sec, "text.focus.color", "#ffffff")
+
+    if not cfg.has_section("Hacks"):
+        cfg.add_section("Hacks")
+    cfg.set("Hacks", "transparent_dolphin_view", "false")
+    cfg.set("Hacks", "blur_translucent", "true")
+    cfg.set("Hacks", "blur_only_active_window", "false")
+    cfg.set("Hacks", "transparent_ktitle_label", "true")
+    cfg.set("Hacks", "transparent_menutitle", "true")
+    cfg.set("Hacks", "single_top_toolbar", "true")
+    cfg.set("Hacks", "kcapacitybar_as_progressbar", "false")
+    cfg.set("Hacks", "respect_darkness", "true" if is_dark else "false")
+    cfg.set("Hacks", "kinetic_scrolling", "true")
+
+    with (dst_dir / f"{target_name}.kvconfig").open("w", encoding="utf-8") as fh:
+        cfg.write(fh, space_around_delimiters=False)
+PY

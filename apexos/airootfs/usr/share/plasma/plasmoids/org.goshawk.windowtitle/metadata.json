@@ -1,0 +1,19 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Goshawk OS"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "Displays the active application name in the Goshawk Coast top menu bar",
+        "EnabledByDefault": true,
+        "Icon": "preferences-system-windows",
+        "Id": "org.goshawk.windowtitle",
+        "License": "GPL-3.0-or-later",
+        "Name": "Goshawk Active App Title",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

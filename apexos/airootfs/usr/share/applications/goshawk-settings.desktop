@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=System Settings
+GenericName=Coast System Settings
+Comment=macOS-inspired System Settings for Goshawk Coast
+Exec=/usr/local/bin/goshawk-settings %U
+Icon=goshawk-settings
+Terminal=false
+Categories=Settings;System;DesktopSettings;
+Keywords=settings;preferences;system;themes;display;sound;wifi;bluetooth;wallpaper;coast;
+StartupNotify=true
+StartupWMClass=goshawk-settings

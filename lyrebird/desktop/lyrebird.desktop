@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Lyrebird
+GenericName=Music Library & Player
+Comment=Modern desktop music library manager and audiophile player for large collections
+Exec=/usr/local/bin/lyrebird %f
+Icon=lyrebird
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+Keywords=music;audio;player;library;flac;mp3;albums;musicbee;equalizer;lyrebird;
+StartupNotify=true
+StartupWMClass=lyrebird
+MimeType=audio/flac;audio/mpeg;audio/mp4;audio/aac;audio/ogg;audio/opus;audio/wav;audio/x-wav;audio/x-flac;audio/x-aiff;audio/webm;

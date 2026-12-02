@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 106" width="176" height="106">
+  <!-- Goshawk Coast Light — 16px Rounded Frosted Alabaster Dock & Top Menu Bar (pure strokeless filled paths = zero corner seam lines) -->
+  <g id="topleft">
+    <path d="M 10,26 A 16,16 0 0 1 26,10 L 26,26 Z" fill="#f2f3f7" fill-opacity="0.68"/>
+    <path d="M 10,26 A 16,16 0 0 1 26,10 L 26,11 A 15,15 0 0 0 11,26 Z" fill="#ffffff" fill-opacity="0.76"/>
+  </g>
+  <g id="top">
+    <rect x="26" y="10" width="32" height="16" fill="#f2f3f7" fill-opacity="0.68"/>
+    <rect x="26" y="10" width="32" height="1" fill="#ffffff" fill-opacity="0.76"/>
+  </g>
+  <g id="topright">
+    <path d="M 58,10 A 16,16 0 0 1 74,26 L 58,26 Z" fill="#f2f3f7" fill-opacity="0.68"/>
+    <path d="M 58,10 A 16,16 0 0 1 74,26 L 73,26 A 15,15 0 0 0 58,11 Z" fill="#ffffff" fill-opacity="0.76"/>
+  </g>
+  <g id="left">
+    <rect x="10" y="26" width="16" height="32" fill="#f2f3f7" fill-opacity="0.68"/>
+    <rect x="10" y="26" width="1" height="32" fill="#ffffff" fill-opacity="0.58"/>
+  </g>
+  <rect id="center" x="26" y="26" width="32" height="32" fill="#f2f3f7" fill-opacity="0.68"/>
+  <g id="right">
+    <rect x="58" y="26" width="16" height="32" fill="#f2f3f7" fill-opacity="0.68"/>
+    <rect x="73" y="26" width="1" height="32" fill="#ffffff" fill-opacity="0.58"/>
+  </g>
+  <g id="bottomleft">
+    <path d="M 10,58 L 26,58 L 26,74 A 16,16 0 0 1 10,58 Z" fill="#f2f3f7" fill-opacity="0.68"/>
+    <path d="M 26,74 A 16,16 0 0 1 10,58 L 11,58 A 15,15 0 0 0 26,73 Z" fill="#1d1d1f" fill-opacity="0.14"/>
+  </g>
+  <g id="bottom">
+    <rect x="26" y="58" width="32" height="16" fill="#f2f3f7" fill-opacity="0.68"/>
+    <rect x="26" y="73" width="32" height="1" fill="#1d1d1f" fill-opacity="0.14"/>
+  </g>
+  <g id="bottomright">
+    <path d="M 58,58 L 74,58 A 16,16 0 0 1 58,74 Z" fill="#f2f3f7" fill-opacity="0.68"/>
+    <path d="M 74,58 A 16,16 0 0 1 58,74 L 58,73 A 15,15 0 0 0 73,58 Z" fill="#1d1d1f" fill-opacity="0.14"/>
+  </g>
+
+  <!-- 2px Inset KWin Blur Mask inside exact 16px tile bounds -->
+  <g id="mask-topleft">
+    <rect x="96" y="10" width="16" height="16" fill="none"/>
+    <path d="M 98,26 A 14,14 0 0 1 112,12 L 112,26 Z" fill="#000000"/>
+  </g>
+  <g id="mask-top">
+    <rect x="112" y="10" width="32" height="16" fill="none"/>
+    <rect x="112" y="12" width="32" height="14" fill="#000000"/>
+  </g>
+  <g id="mask-topright">
+    <rect x="144" y="10" width="16" height="16" fill="none"/>
+    <path d="M 144,12 A 14,14 0 0 1 158,26 L 144,26 Z" fill="#000000"/>
+  </g>
+  <g id="mask-left">
+    <rect x="96" y="26" width="16" height="32" fill="none"/>
+    <rect x="98" y="26" width="14" height="32" fill="#000000"/>
+  </g>
+  <rect id="mask-center" x="112" y="26" width="32" height="32" fill="#000000"/>
+  <g id="mask-right">
+    <rect x="144" y="26" width="16" height="32" fill="none"/>
+    <rect x="144" y="26" width="14" height="32" fill="#000000"/>
+  </g>
+  <g id="mask-bottomleft">
+    <rect x="96" y="58" width="16" height="16" fill="none"/>
+    <path d="M 98,58 L 112,58 L 112,72 A 14,14 0 0 1 98,58 Z" fill="#000000"/>
+  </g>
+  <g id="mask-bottom">
+    <rect x="112" y="58" width="32" height="16" fill="none"/>
+    <rect x="112" y="58" width="32" height="14" fill="#000000"/>
+  </g>
+  <g id="mask-bottomright">
+    <rect x="144" y="58" width="16" height="16" fill="none"/>
+    <path d="M 144,58 L 158,58 A 14,14 0 0 1 144,72 Z" fill="#000000"/>
+  </g>
+
+  <rect id="hint-top-margin" x="38" y="84" width="4" height="4" fill="#ff00ff"/>
+  <rect id="hint-bottom-margin" x="46" y="84" width="4" height="4" fill="#ff00ff"/>
+  <rect id="hint-left-margin" x="54" y="84" width="10" height="4" fill="#ff00ff"/>
+  <rect id="hint-right-margin" x="68" y="84" width="10" height="4" fill="#ff00ff"/>
+  <rect id="hint-stretch-borders" x="82" y="84" width="4" height="4" fill="#00ff00"/>
+</svg>

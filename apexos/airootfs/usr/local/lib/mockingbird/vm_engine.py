@@ -1,0 +1,963 @@
+"""Mockingbird — Parallels-Inspired KVM/QEMU + Windows Coherence Engine for Goshawk OS.
+
+Pure Python 3 standard library backend (zero pip dependencies).
+Handles:
+  - Host virtualization capability detection (KVM, QEMU, OVMF UEFI, swtpm TPM 2.0, FreeRDP, SPICE)
+  - Creating & managing Windows 11/10 and Linux VMs (qcow2 disks, OVMF NVRAM, TPM 2.0)
+  - Launching VMs with KVM acceleration, SPICE desktop display, shared folders, QMP ACPI shutdown,
+    and automatic loopback RDP/SSH port forwarding
+  - Windows Coherence (FreeRDP RemoteApp) to run individual Windows .exe/.msi/.bat/files seamlessly
+    as native-feeling windows on the Goshawk OS desktop with Linux Home/Root drive mapping
+  - XDG default MIME association for Windows files (only active when a Windows VM is installed)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import time
+import uuid
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Callable, Optional
+
+
+DATA_DIR = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share")) / "mockingbird"
+VMS_DIR = DATA_DIR / "vms"
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "mockingbird"
+SETTINGS_FILE = CONFIG_DIR / "settings.json"
+IPC_SOCKET_PATH = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / f"mockingbird-{os.getuid()}.sock"
+
+WINDOWS_MIME_TYPES = [
+    "application/x-ms-dos-executable",
+    "application/x-msdownload",
+    "application/vnd.microsoft.portable-executable",
+    "application/x-msi",
+    "application/x-bat",
+    "application/x-ms-shortcut",
+]
+
+WINDOWS_FILE_EXTENSIONS = {
+    ".exe",
+    ".msi",
+    ".bat",
+    ".cmd",
+    ".lnk",
+    ".ps1",
+    ".msc",
+    ".scr",
+}
+
+OS_PRESETS: dict[str, dict] = {
+    "windows11": {
+        "label": "Windows 11 (Coherence Ready)",
+        "os_type": "windows",
+        "ram_mb": 8192,
+        "cpus": 4,
+        "disk_gb": 64,
+        "uefi": True,
+        "tpm2": True,
+        "coherence": True,
+    },
+    "windows10": {
+        "label": "Windows 10 (Coherence Ready)",
+        "os_type": "windows",
+        "ram_mb": 4096,
+        "cpus": 4,
+        "disk_gb": 60,
+        "uefi": True,
+        "tpm2": False,
+        "coherence": True,
+    },
+    "ubuntu": {
+        "label": "Ubuntu Linux",
+        "os_type": "linux",
+        "ram_mb": 4096,
+        "cpus": 4,
+        "disk_gb": 32,
+        "uefi": True,
+        "tpm2": False,
+        "coherence": False,
+    },
+    "fedora": {
+        "label": "Fedora Workstation",
+        "os_type": "linux",
+        "ram_mb": 4096,
+        "cpus": 4,
+        "disk_gb": 32,
+        "uefi": True,
+        "tpm2": False,
+        "coherence": False,
+    },
+    "arch": {
+        "label": "Arch / Goshawk OS",
+        "os_type": "linux",
+        "ram_mb": 4096,
+        "cpus": 4,
+        "disk_gb": 32,
+        "uefi": True,
+        "tpm2": False,
+        "coherence": False,
+    },
+    "linux_other": {
+        "label": "Other Linux Distro",
+        "os_type": "linux",
+        "ram_mb": 4096,
+        "cpus": 2,
+        "disk_gb": 32,
+        "uefi": True,
+        "tpm2": False,
+        "coherence": False,
+    },
+}
+
+
+@dataclass
+class MockingbirdSettings:
+    default_windows_vm_id: str = ""
+    default_for_windows_files: bool = False
+    auto_boot_vm_on_file_open: bool = True
+    prefer_coherence_mode: bool = True
+    hide_to_tray_note_shown: bool = False
+
+
+@dataclass
+class VMProfile:
+    id: str
+    name: str
+    preset: str = "windows11"
+    os_type: str = "windows"  # "windows" | "linux"
+    iso_path: str = ""
+    disk_gb: int = 64
+    ram_mb: int = 8192
+    cpus: int = 4
+    uefi: bool = True
+    tpm2: bool = True
+    coherence_enabled: bool = True
+    rdp_port: int = 13389
+    ssh_port: int = 12222
+    spice_port: int = 15900
+    rdp_user: str = "Windows"
+    rdp_password: str = ""
+    shared_folder: str = field(default_factory=lambda: str(Path.home()))
+    created_at: str = ""
+
+    @property
+    def vm_dir(self) -> Path:
+        return VMS_DIR / self.id
+
+    @property
+    def disk_path(self) -> Path:
+        return self.vm_dir / "disk.qcow2"
+
+    @property
+    def ovmf_vars_path(self) -> Path:
+        return self.vm_dir / "OVMF_VARS.fd"
+
+    @property
+    def pid_file(self) -> Path:
+        return self.vm_dir / "qemu.pid"
+
+    @property
+    def qmp_socket(self) -> Path:
+        return self.vm_dir / "qmp.sock"
+
+    @property
+    def spice_socket(self) -> Path:
+        return self.vm_dir / "spice.sock"
+
+    @property
+    def tpm_dir(self) -> Path:
+        return self.vm_dir / "tpm"
+
+    @property
+    def tpm_socket(self) -> Path:
+        return self.tpm_dir / "swtpm-sock"
+
+    @property
+    def tpm_pid_file(self) -> Path:
+        return self.tpm_dir / "swtpm.pid"
+
+
+class VMError(RuntimeError):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# Settings & VM Persistence
+# ---------------------------------------------------------------------------
+
+def load_settings() -> MockingbirdSettings:
+    if SETTINGS_FILE.is_file():
+        try:
+            raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+            return MockingbirdSettings(
+                default_windows_vm_id=str(raw.get("default_windows_vm_id", "")),
+                default_for_windows_files=bool(raw.get("default_for_windows_files", False)),
+                auto_boot_vm_on_file_open=bool(raw.get("auto_boot_vm_on_file_open", True)),
+                prefer_coherence_mode=bool(raw.get("prefer_coherence_mode", True)),
+                hide_to_tray_note_shown=bool(raw.get("hide_to_tray_note_shown", False)),
+            )
+        except Exception:
+            pass
+    return MockingbirdSettings()
+
+
+def save_settings(settings: MockingbirdSettings) -> None:
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps(asdict(settings), indent=2) + "\n", encoding="utf-8")
+
+
+def list_vms() -> list[VMProfile]:
+    VMS_DIR.mkdir(parents=True, exist_ok=True)
+    vms: list[VMProfile] = []
+    for entry in sorted(VMS_DIR.iterdir()):
+        meta = entry / "vm.json"
+        if entry.is_dir() and meta.is_file():
+            try:
+                data = json.loads(meta.read_text(encoding="utf-8"))
+                vms.append(VMProfile(**data))
+            except Exception:
+                continue
+    return vms
+
+
+def save_vm(vm: VMProfile) -> None:
+    vm.vm_dir.mkdir(parents=True, exist_ok=True)
+    meta = vm.vm_dir / "vm.json"
+    meta.write_text(json.dumps(asdict(vm), indent=2) + "\n", encoding="utf-8")
+    os.chmod(meta, 0o600)
+
+
+def find_vm(vm_id: str) -> Optional[VMProfile]:
+    for vm in list_vms():
+        if vm.id == vm_id:
+            return vm
+    return None
+
+
+def get_windows_vms() -> list[VMProfile]:
+    return [v for v in list_vms() if v.os_type == "windows"]
+
+
+def get_default_windows_vm(settings: Optional[MockingbirdSettings] = None) -> Optional[VMProfile]:
+    s = settings or load_settings()
+    win_vms = get_windows_vms()
+    if not win_vms:
+        return None
+    if s.default_windows_vm_id:
+        for vm in win_vms:
+            if vm.id == s.default_windows_vm_id:
+                return vm
+    return win_vms[0]
+
+
+def _next_free_ports(existing: list[VMProfile]) -> tuple[int, int, int]:
+    used_rdp = {v.rdp_port for v in existing}
+    used_ssh = {v.ssh_port for v in existing}
+    used_spice = {v.spice_port for v in existing}
+    rdp = 13389
+    while rdp in used_rdp:
+        rdp += 1
+    ssh = 12222
+    while ssh in used_ssh:
+        ssh += 1
+    spice = 15900
+    while spice in used_spice:
+        spice += 1
+    return rdp, ssh, spice
+
+
+# ---------------------------------------------------------------------------
+# Host Capabilities & OVMF / FreeRDP Detection
+# ---------------------------------------------------------------------------
+
+def find_ovmf_files() -> tuple[Optional[Path], Optional[Path]]:
+    pairs = [
+        (Path("/usr/share/edk2/x64/OVMF_CODE.4m.fd"), Path("/usr/share/edk2/x64/OVMF_VARS.4m.fd")),
+        (Path("/usr/share/edk2-ovmf/x64/OVMF_CODE.4m.fd"), Path("/usr/share/edk2-ovmf/x64/OVMF_VARS.4m.fd")),
+        (Path("/usr/share/edk2/x64/OVMF_CODE.fd"), Path("/usr/share/edk2/x64/OVMF_VARS.fd")),
+        (Path("/usr/share/OVMF/OVMF_CODE_4M.fd"), Path("/usr/share/OVMF/OVMF_VARS_4M.fd")),
+        (Path("/usr/share/OVMF/OVMF_CODE.fd"), Path("/usr/share/OVMF/OVMF_VARS.fd")),
+    ]
+    for code, vars_f in pairs:
+        if code.is_file() and vars_f.is_file():
+            return code, vars_f
+    return None, None
+
+
+def find_freerdp_bin() -> Optional[str]:
+    for name in ("xfreerdp3", "xfreerdp", "wlfreerdp"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def find_spice_viewer_bin() -> Optional[str]:
+    for name in ("remote-viewer", "spicy"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def check_host_capabilities() -> dict[str, dict]:
+    kvm_ok = Path("/dev/kvm").exists() and os.access("/dev/kvm", os.R_OK | os.W_OK)
+    qemu_bin = shutil.which("qemu-system-x86_64")
+    qemu_img = shutil.which("qemu-img")
+    ovmf_code, _ = find_ovmf_files()
+    swtpm_bin = shutil.which("swtpm")
+    freerdp_bin = find_freerdp_bin()
+    viewer_bin = find_spice_viewer_bin()
+
+    return {
+        "kvm": {
+            "ok": kvm_ok,
+            "label": "Hardware Acceleration (KVM)",
+            "detail": "/dev/kvm ready" if kvm_ok else "Enable Intel VT-x / AMD-V in BIOS or add user to kvm group",
+        },
+        "qemu": {
+            "ok": bool(qemu_bin and qemu_img),
+            "label": "QEMU Virtualization Engine",
+            "detail": qemu_bin or "Missing qemu-desktop / qemu-system-x86_64",
+        },
+        "ovmf": {
+            "ok": bool(ovmf_code),
+            "label": "UEFI Firmware (EDK2 OVMF)",
+            "detail": str(ovmf_code) if ovmf_code else "Missing edk2-ovmf package",
+        },
+        "swtpm": {
+            "ok": bool(swtpm_bin),
+            "label": "TPM 2.0 Emulator (Windows 11)",
+            "detail": swtpm_bin or "Missing swtpm package (needed for Windows 11)",
+        },
+        "freerdp": {
+            "ok": bool(freerdp_bin),
+            "label": "Coherence Engine (FreeRDP)",
+            "detail": freerdp_bin or "Missing freerdp (xfreerdp3 / xfreerdp) for seamless Windows windows",
+        },
+        "viewer": {
+            "ok": bool(viewer_bin),
+            "label": "High-Speed SPICE Display",
+            "detail": viewer_bin or "Optional: install virt-viewer for dynamic resize & clipboard",
+        },
+    }
+
+
+def get_install_deps_command() -> list[str]:
+    if shutil.which("pacman"):
+        return [
+            "pkexec",
+            "pacman",
+            "-S",
+            "--needed",
+            "--noconfirm",
+            "qemu-desktop",
+            "edk2-ovmf",
+            "swtpm",
+            "freerdp",
+            "virt-viewer",
+        ]
+    if shutil.which("dnf"):
+        return [
+            "pkexec",
+            "dnf",
+            "install",
+            "-y",
+            "qemu-kvm",
+            "edk2-ovmf",
+            "swtpm",
+            "freerdp",
+            "virt-viewer",
+        ]
+    if shutil.which("apt-get"):
+        return [
+            "pkexec",
+            "apt-get",
+            "install",
+            "-y",
+            "qemu-system-x86",
+            "qemu-utils",
+            "ovmf",
+            "swtpm",
+            "freerdp3-x11",
+            "virt-viewer",
+        ]
+    return []
+
+
+# ---------------------------------------------------------------------------
+# VM Creation & Lifecycle
+# ---------------------------------------------------------------------------
+
+def create_vm(
+    name: str,
+    preset: str,
+    iso_path: str,
+    disk_gb: int,
+    ram_mb: int,
+    cpus: int,
+    uefi: bool,
+    tpm2: bool,
+    coherence_enabled: bool,
+    rdp_user: str = "Windows",
+    rdp_password: str = "",
+    shared_folder: str = "",
+) -> VMProfile:
+    qemu_img = shutil.which("qemu-img")
+    if not qemu_img:
+        raise VMError("qemu-img is not installed. Click 'Install Virtualization Stack' in Host & Settings first.")
+
+    preset_info = OS_PRESETS.get(preset, OS_PRESETS["linux_other"])
+    os_type = preset_info["os_type"]
+    existing = list_vms()
+    rdp_port, ssh_port, spice_port = _next_free_ports(existing)
+
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "vm"
+    vm_id = f"{slug}-{uuid.uuid4().hex[:6]}"
+    vm = VMProfile(
+        id=vm_id,
+        name=name.strip() or preset_info["label"],
+        preset=preset,
+        os_type=os_type,
+        iso_path=iso_path.strip(),
+        disk_gb=max(10, int(disk_gb)),
+        ram_mb=max(1024, int(ram_mb)),
+        cpus=max(1, int(cpus)),
+        uefi=bool(uefi),
+        tpm2=bool(tpm2),
+        coherence_enabled=bool(coherence_enabled and os_type == "windows"),
+        rdp_port=rdp_port,
+        ssh_port=ssh_port,
+        spice_port=spice_port,
+        rdp_user=rdp_user.strip() or "Windows",
+        rdp_password=rdp_password,
+        shared_folder=shared_folder.strip() or str(Path.home()),
+        created_at=time.strftime("%Y-%m-%d %H:%M"),
+    )
+    vm.vm_dir.mkdir(parents=True, exist_ok=True)
+
+    # Create thin-provisioned qcow2 disk image
+    res = subprocess.run(
+        [qemu_img, "create", "-f", "qcow2", str(vm.disk_path), f"{vm.disk_gb}G"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        shutil.rmtree(vm.vm_dir, ignore_errors=True)
+        raise VMError(f"Failed to create virtual disk: {res.stderr.strip() or res.stdout.strip()}")
+
+    # Copy per-VM UEFI NVRAM
+    if vm.uefi:
+        _, ovmf_vars = find_ovmf_files()
+        if ovmf_vars and ovmf_vars.is_file():
+            shutil.copyfile(ovmf_vars, vm.ovmf_vars_path)
+
+    save_vm(vm)
+
+    # If this is the first Windows VM, record it as the default Windows VM
+    if vm.os_type == "windows":
+        settings = load_settings()
+        if not settings.default_windows_vm_id:
+            settings.default_windows_vm_id = vm.id
+            save_settings(settings)
+
+    return vm
+
+
+def delete_vm(vm: VMProfile) -> None:
+    if is_vm_running(vm):
+        force_stop_vm(vm)
+        time.sleep(0.6)
+    shutil.rmtree(vm.vm_dir, ignore_errors=True)
+
+    # If no Windows VMs remain, restore default Linux .exe handler automatically
+    if not get_windows_vms():
+        settings = load_settings()
+        settings.default_windows_vm_id = ""
+        if settings.default_for_windows_files:
+            settings.default_for_windows_files = False
+            set_default_windows_file_handler(False)
+        save_settings(settings)
+
+
+def _read_pid(pid_file: Path) -> Optional[int]:
+    if not pid_file.is_file():
+        return None
+    try:
+        pid = int(pid_file.read_text(encoding="utf-8").strip())
+        os.kill(pid, 0)
+        return pid
+    except Exception:
+        return None
+
+
+def is_vm_running(vm: VMProfile) -> bool:
+    return _read_pid(vm.pid_file) is not None
+
+
+def is_rdp_port_open(vm: VMProfile, timeout: float = 0.8) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", vm.rdp_port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _start_swtpm(vm: VMProfile) -> None:
+    swtpm_bin = shutil.which("swtpm")
+    if not swtpm_bin:
+        return
+    if _read_pid(vm.tpm_pid_file) is not None:
+        return
+    vm.tpm_dir.mkdir(parents=True, exist_ok=True)
+    if vm.tpm_socket.exists():
+        try:
+            vm.tpm_socket.unlink()
+        except OSError:
+            pass
+    subprocess.Popen(
+        [
+            swtpm_bin,
+            "socket",
+            "--tpmstate",
+            f"dir={vm.tpm_dir}",
+            "--ctrl",
+            f"type=unixio,path={vm.tpm_socket}",
+            "--tpm2",
+            "--pid",
+            f"file={vm.tpm_pid_file}",
+            "--daemon",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(25):
+        if vm.tpm_socket.exists():
+            break
+        time.sleep(0.1)
+
+
+def _stop_swtpm(vm: VMProfile) -> None:
+    pid = _read_pid(vm.tpm_pid_file)
+    if pid is not None:
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+
+
+def start_vm(vm: VMProfile, headless: bool = False, attach_iso: bool = True) -> None:
+    if is_vm_running(vm):
+        return
+
+    qemu_bin = shutil.which("qemu-system-x86_64")
+    if not qemu_bin:
+        raise VMError("qemu-system-x86_64 not found. Install the virtualization stack in Host & Settings.")
+
+    if not vm.disk_path.is_file():
+        raise VMError(f"Virtual disk missing: {vm.disk_path}")
+
+    for sock in (vm.qmp_socket, vm.spice_socket):
+        if sock.exists():
+            try:
+                sock.unlink()
+            except OSError:
+                pass
+
+    kvm_ok = Path("/dev/kvm").exists() and os.access("/dev/kvm", os.R_OK | os.W_OK)
+
+    cmd: list[str] = [
+        qemu_bin,
+        "-name",
+        f"Mockingbird - {vm.name}",
+        "-machine",
+        f"type=q35,accel={'kvm' if kvm_ok else 'tcg'}",
+        "-cpu",
+        "host,hv_relaxed,hv_spinlocks=0x1fff,hv_vapic,hv_time" if (kvm_ok and vm.os_type == "windows") else ("host" if kvm_ok else "max"),
+        "-smp",
+        f"cpus={vm.cpus},cores={vm.cpus},threads=1",
+        "-m",
+        f"{vm.ram_mb}M",
+        "-pidfile",
+        str(vm.pid_file),
+        "-qmp",
+        f"unix:{vm.qmp_socket},server=on,wait=off",
+        "-device",
+        "qemu-xhci,id=xhci",
+        "-device",
+        "usb-tablet",
+        "-audiodev",
+        "pa,id=snd0",
+        "-device",
+        "ich9-intel-hda",
+        "-device",
+        "hda-duplex,audiodev=snd0",
+        "-drive",
+        f"file={vm.disk_path},format=qcow2,if=ide,index=0,media=disk" if vm.os_type == "windows" else f"file={vm.disk_path},format=qcow2,if=virtio",
+        "-netdev",
+        f"user,id=net0,hostfwd=tcp:127.0.0.1:{vm.rdp_port}-:3389,hostfwd=tcp:127.0.0.1:{vm.ssh_port}-:22",
+        "-device",
+        "e1000,netdev=net0" if vm.os_type == "windows" else "virtio-net-pci,netdev=net0",
+    ]
+
+    # UEFI OVMF firmware
+    if vm.uefi:
+        ovmf_code, ovmf_vars = find_ovmf_files()
+        if ovmf_code:
+            if not vm.ovmf_vars_path.is_file() and ovmf_vars and ovmf_vars.is_file():
+                shutil.copyfile(ovmf_vars, vm.ovmf_vars_path)
+            cmd.extend(
+                [
+                    "-drive",
+                    f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
+                    "-drive",
+                    f"if=pflash,format=raw,file={vm.ovmf_vars_path}",
+                ]
+            )
+
+    # TPM 2.0 for Windows 11
+    if vm.tpm2:
+        _start_swtpm(vm)
+        if vm.tpm_socket.exists():
+            cmd.extend(
+                [
+                    "-chardev",
+                    f"socket,id=chrtpm,path={vm.tpm_socket}",
+                    "-tpmdev",
+                    "emulator,id=tpm0,chardev=chrtpm",
+                    "-device",
+                    "tpm-tis,tpmdev=tpm0",
+                ]
+            )
+
+    # Attach installer ISO if configured & present
+    if attach_iso and vm.iso_path and Path(vm.iso_path).is_file():
+        cmd.extend(["-cdrom", vm.iso_path])
+
+    # Display: SPICE socket + optional GTK desktop window when not running headless for Coherence
+    cmd.extend(
+        [
+            "-vga",
+            "qxl" if vm.os_type == "windows" else "virtio",
+            "-spice",
+            f"unix=on,addr={vm.spice_socket},disable-ticketing=on",
+            "-device",
+            "virtio-serial-pci",
+            "-chardev",
+            "spicevmc,id=vdagent,name=vdagent",
+            "-device",
+            "virtserialport,chardev=vdagent,name=com.redhat.spice.0",
+        ]
+    )
+
+    if headless:
+        cmd.extend(["-display", "none"])
+    else:
+        # Use SPICE viewer if installed, otherwise QEMU native GTK window
+        if find_spice_viewer_bin():
+            cmd.extend(["-display", "none"])
+        else:
+            cmd.extend(["-display", "gtk,gl=off,show-cursor=on"])
+
+    log_file = vm.vm_dir / "qemu.log"
+    with open(log_file, "ab") as lf:
+        subprocess.Popen(
+            cmd,
+            stdout=lf,
+            stderr=lf,
+            start_new_session=True,
+        )
+
+    # Wait briefly to confirm QEMU stayed up
+    for _ in range(25):
+        if is_vm_running(vm):
+            break
+        time.sleep(0.12)
+
+    if not is_vm_running(vm):
+        err_tail = ""
+        try:
+            err_tail = log_file.read_text(encoding="utf-8", errors="ignore")[-400:].strip()
+        except Exception:
+            pass
+        raise VMError(f"VM '{vm.name}' exited immediately.\n{err_tail}")
+
+    if not headless and find_spice_viewer_bin():
+        open_desktop_window(vm)
+
+
+def open_desktop_window(vm: VMProfile) -> None:
+    if not is_vm_running(vm):
+        start_vm(vm, headless=False)
+        return
+
+    viewer = find_spice_viewer_bin()
+    if viewer and vm.spice_socket.exists():
+        if Path(viewer).name == "remote-viewer":
+            subprocess.Popen(
+                [viewer, "--title", f"Mockingbird — {vm.name}", f"spice+unix://{vm.spice_socket}"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return
+        if Path(viewer).name == "spicy":
+            subprocess.Popen(
+                [viewer, f"--uri=spice+unix://{vm.spice_socket}"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return
+
+    # Fallback: open full-desktop RDP window for Windows VMs if FreeRDP is installed
+    freerdp = find_freerdp_bin()
+    if vm.os_type == "windows" and freerdp and is_rdp_port_open(vm):
+        cmd = _base_freerdp_cmd(vm, freerdp) + [f"/t:Mockingbird — {vm.name}"]
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def send_acpi_shutdown(vm: VMProfile) -> bool:
+    if not vm.qmp_socket.exists():
+        return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(3.0)
+            s.connect(str(vm.qmp_socket))
+            s.recv(4096)
+            s.sendall(b'{"execute":"qmp_capabilities"}\n')
+            s.recv(4096)
+            s.sendall(b'{"execute":"system_powerdown"}\n')
+            s.recv(4096)
+        return True
+    except Exception:
+        return False
+
+
+def force_stop_vm(vm: VMProfile) -> None:
+    pid = _read_pid(vm.pid_file)
+    if pid is not None:
+        try:
+            os.kill(pid, 15)
+            time.sleep(0.5)
+            os.kill(pid, 9)
+        except OSError:
+            pass
+    _stop_swtpm(vm)
+
+
+# ---------------------------------------------------------------------------
+# Windows Coherence (FreeRDP RemoteApp) & Linux-to-Windows Path Translation
+# ---------------------------------------------------------------------------
+
+def linux_path_to_tsclient(path: Path) -> str:
+    """Translate a Linux file path into a FreeRDP redirected drive path visible inside Windows."""
+    resolved = path.expanduser().resolve()
+    home = Path.home().resolve()
+    try:
+        rel = resolved.relative_to(home)
+        win_rel = str(rel).replace("/", "\\")
+        return f"\\\\tsclient\\LinuxHome\\{win_rel}"
+    except ValueError:
+        win_abs = str(resolved).lstrip("/").replace("/", "\\")
+        return f"\\\\tsclient\\LinuxRoot\\{win_abs}"
+
+
+def _base_freerdp_cmd(vm: VMProfile, freerdp_bin: str) -> list[str]:
+    home_dir = vm.shared_folder if vm.shared_folder and Path(vm.shared_folder).is_dir() else str(Path.home())
+    cmd = [
+        freerdp_bin,
+        f"/v:127.0.0.1:{vm.rdp_port}",
+        f"/u:{vm.rdp_user}",
+        "/cert:ignore",
+        "+clipboard",
+        "/dynamic-resolution",
+        "/sound:sys:pulse",
+        "/floatbar:sticky:off,default:hidden,show:fullscreen",
+        f"/drive:LinuxHome,{home_dir}",
+        "/drive:LinuxRoot,/",
+        "/wm-class:mockingbird-windows-app",
+    ]
+    if vm.rdp_password:
+        cmd.append(f"/p:{vm.rdp_password}")
+    return cmd
+
+
+def wait_for_windows_coherence_ready(
+    vm: VMProfile,
+    timeout_sec: int = 120,
+    progress_cb: Optional[Callable[[str], None]] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> bool:
+    """Ensure the Windows VM is running and its RDP/Coherence port is accepting connections."""
+    if not is_vm_running(vm):
+        if progress_cb:
+            progress_cb(f"Starting '{vm.name}' in Coherence mode…")
+        start_vm(vm, headless=True, attach_iso=False)
+
+    deadline = time.monotonic() + timeout_sec
+    attempt = 0
+    while time.monotonic() < deadline:
+        if cancel_check and cancel_check():
+            return False
+        if not is_vm_running(vm):
+            raise VMError(f"Windows VM '{vm.name}' stopped while booting.")
+        if is_rdp_port_open(vm, timeout=0.9):
+            # Give Windows session service 1.5s once port opens on fresh boot
+            if attempt > 1:
+                time.sleep(1.5)
+            return True
+        attempt += 1
+        if progress_cb:
+            elapsed = int(timeout_sec - max(0.0, deadline - time.monotonic()))
+            progress_cb(f"Waiting for Windows Coherence session in '{vm.name}'… ({elapsed}s)")
+        time.sleep(1.2)
+    return False
+
+
+def launch_windows_program_coherence(vm: VMProfile, program: str, args: str = "", title: str = "") -> None:
+    freerdp = find_freerdp_bin()
+    if not freerdp:
+        raise VMError("FreeRDP (xfreerdp3 / xfreerdp) is required for Windows Coherence Mode. Install it in Host & Settings.")
+
+    app_spec = f'/app:program:"{program}"'
+    if args:
+        app_spec += f',cmd:"{args}"'
+    if title:
+        app_spec += f',name:"{title}"'
+
+    cmd = _base_freerdp_cmd(vm, freerdp) + [app_spec]
+    subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def launch_windows_file_in_coherence(vm: VMProfile, local_file: Path) -> None:
+    """Launch any Windows .exe, .msi, .bat, .cmd, .lnk, or document seamlessly via Coherence."""
+    win_path = linux_path_to_tsclient(local_file)
+    ext = local_file.suffix.lower()
+
+    if ext == ".msi":
+        launch_windows_program_coherence(
+            vm,
+            program="C:\\Windows\\System32\\msiexec.exe",
+            args=f'/i "{win_path}"',
+            title=local_file.name,
+        )
+    elif ext == ".exe":
+        # Run directly as a seamless RemoteApp window
+        launch_windows_program_coherence(
+            vm,
+            program=win_path,
+            title=local_file.stem,
+        )
+    elif ext in (".bat", ".cmd"):
+        launch_windows_program_coherence(
+            vm,
+            program="C:\\Windows\\System32\\cmd.exe",
+            args=f'/k "{win_path}"',
+            title=local_file.name,
+        )
+    else:
+        # Delegate any other Windows file (.lnk, .docx, .xlsx, etc.) to Windows shell association
+        launch_windows_program_coherence(
+            vm,
+            program="C:\\Windows\\System32\\cmd.exe",
+            args=f'/c start "" "{win_path}"',
+            title=local_file.name,
+        )
+
+
+def write_coherence_setup_reg(dest_dir: Optional[Path] = None) -> Path:
+    """Generate a 1-click Windows .reg file enabling RemoteApp Coherence inside the Windows guest."""
+    target_dir = dest_dir or Path.home()
+    out_file = target_dir / "Enable-Mockingbird-Coherence.reg"
+    content = (
+        "Windows Registry Editor Version 5.00\r\n"
+        "\r\n"
+        "; Mockingbird Coherence Mode — Enables seamless RemoteApp windows on Goshawk OS\r\n"
+        "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Terminal Server\\TSAppAllowList]\r\n"
+        '"fDisabledAllowList"=dword:00000001\r\n'
+        "\r\n"
+        "[HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server]\r\n"
+        '"fDenyTSConnections"=dword:00000000\r\n'
+        "\r\n"
+        "[HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp]\r\n"
+        '"UserAuthentication"=dword:00000000\r\n'
+    )
+    out_file.write_text(content, encoding="utf-8")
+    return out_file
+
+
+# ---------------------------------------------------------------------------
+# Default XDG File Handler Registration (for Windows .exe / .msi / .bat / .lnk)
+# ---------------------------------------------------------------------------
+
+def is_mockingbird_default_for_windows_files() -> bool:
+    xdg_mime = shutil.which("xdg-mime")
+    if xdg_mime:
+        try:
+            res = subprocess.run(
+                [xdg_mime, "query", "default", "application/x-ms-dos-executable"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if res.returncode == 0 and res.stdout.strip() == "mockingbird.desktop":
+                return True
+        except Exception:
+            pass
+    mimeapps = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "mimeapps.list"
+    if mimeapps.is_file():
+        text = mimeapps.read_text(encoding="utf-8", errors="ignore")
+        return "application/x-ms-dos-executable=mockingbird.desktop" in text
+    return False
+
+
+def set_default_windows_file_handler(enable: bool) -> tuple[bool, str]:
+    """Register or unregister mockingbird.desktop as default handler for Windows files."""
+    if enable and not get_windows_vms():
+        return False, "Install or add at least one Windows VM in Mockingbird before setting it as the default Windows file handler."
+
+    target_desktop = "mockingbird.desktop" if enable else "apexos-exe-helper.desktop"
+    xdg_mime = shutil.which("xdg-mime")
+
+    if xdg_mime:
+        for mime in WINDOWS_MIME_TYPES:
+            subprocess.run([xdg_mime, "default", target_desktop, mime], capture_output=True)
+    else:
+        # Direct ~/.config/mimeapps.list update fallback
+        cfg_dir = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+        cfg_dir.mkdir(parents=True, exist_ok=True)
+        mimeapps = cfg_dir / "mimeapps.list"
+        lines = mimeapps.read_text(encoding="utf-8", errors="ignore").splitlines() if mimeapps.is_file() else []
+        if "[Default Applications]" not in lines:
+            lines.append("[Default Applications]")
+        filtered = [ln for ln in lines if not any(ln.startswith(f"{m}=") for m in WINDOWS_MIME_TYPES)]
+        idx = filtered.index("[Default Applications]") + 1
+        for m in reversed(WINDOWS_MIME_TYPES):
+            filtered.insert(idx, f"{m}={target_desktop}")
+        mimeapps.write_text("\n".join(filtered) + "\n", encoding="utf-8")
+
+    # Refresh KDE Plasma service cache if present
+    for tool in ("kbuildsycoca6", "update-desktop-database"):
+        tbin = shutil.which(tool)
+        if tbin:
+            if tool == "update-desktop-database":
+                app_dir = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share")) / "applications"
+                if app_dir.is_dir():
+                    subprocess.run([tbin, str(app_dir)], capture_output=True)
+            else:
+                subprocess.run([tbin], capture_output=True)
+
+    settings = load_settings()
+    settings.default_for_windows_files = enable
+    save_settings(settings)
+
+    if enable:
+        return True, "Mockingbird is now the default app for Windows files (.exe, .msi, .bat, .cmd, .lnk)."
+    return True, "Restored Goshawk OS Windows App Helper as the default handler for Windows files."

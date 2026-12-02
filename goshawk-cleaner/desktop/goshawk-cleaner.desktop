@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Vulture
+GenericName=PC Cleaner & Quick Uninstaller
+Comment=Clean temporary files, browser history & cookies, obsolete leftovers, empty Recycle Bin, and quickly uninstall apps
+Exec=/usr/local/bin/vulture
+Icon=vulture
+Terminal=false
+Categories=System;Utility;
+Keywords=vulture;clean;cleaner;junk;cache;temp;cookies;browser;history;trash;recycle;uninstall;optimise;optimize;startup;goshawk;
+StartupNotify=true
+StartupWMClass=vulture

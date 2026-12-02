@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Spreadsheet (.xlsx)
+Comment=Enter filename for new Spreadsheet:
+Type=Link
+URL=.source/Spreadsheet.xlsx
+Icon=application-vnd.openxmlformats-officedocument.spreadsheetml.sheet

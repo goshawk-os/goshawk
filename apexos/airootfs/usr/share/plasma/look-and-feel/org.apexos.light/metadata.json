@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "hello@goshawk-os.com",
+                "Name": "Goshawk OS"
+            }
+        ],
+        "Category": "Global Themes (Plasma)",
+        "Description": "Soft Dove frosted-glass light desktop with centered or left-aligned taskbar, Goshawk App Launcher, uniform icons, and 4K Bloom Light wallpaper.",
+        "Id": "org.apexos.light",
+        "License": "GPL-3.0-or-later",
+        "Name": "Goshawk Light",
+        "Version": "1.0"
+    }
+}

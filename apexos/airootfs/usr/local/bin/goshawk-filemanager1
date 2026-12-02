@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""
+Goshawk Coast org.freedesktop.FileManager1 DBus Service.
+Intercepts 'Show in folder' calls from Brave, Chromium, Firefox, etc. in Coast mode
+and opens Goshawk Finder directly to the folder with the downloaded file selected.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import urllib.parse
+from pathlib import Path
+
+from PyQt6.QtCore import QCoreApplication, QObject, QTimer, pyqtSlot
+from PyQt6.QtDBus import QDBusConnection
+
+
+def uri_to_path(uri: str) -> str:
+    raw = uri.strip()
+    if raw.startswith("file://"):
+        return urllib.parse.unquote(raw[7:])
+    return raw
+
+
+class FileManager1Adaptor(QObject):
+    def __init__(self, app: QCoreApplication) -> None:
+        super().__init__()
+        self._app = app
+        self._idle = QTimer(self)
+        self._idle.setSingleShot(True)
+        self._idle.setInterval(20000)
+        self._idle.timeout.connect(self._app.quit)
+        self._idle.start()
+
+    def _bump(self) -> None:
+        self._idle.start()
+
+    @pyqtSlot("QStringList", str)
+    def ShowFolders(self, uris: list[str], _startup_id: str) -> None:
+        self._bump()
+        targets = [uri_to_path(u) for u in uris if u]
+        if not targets:
+            subprocess.Popen(["/usr/local/bin/goshawk-finder"], start_new_session=True)
+            return
+        for t in targets[:4]:
+            subprocess.Popen(["/usr/local/bin/goshawk-finder", t], start_new_session=True)
+
+    @pyqtSlot("QStringList", str)
+    def ShowItems(self, uris: list[str], _startup_id: str) -> None:
+        self._bump()
+        targets = [uri_to_path(u) for u in uris if u]
+        if not targets:
+            subprocess.Popen(["/usr/local/bin/goshawk-finder"], start_new_session=True)
+            return
+        for t in targets[:4]:
+            p = Path(t)
+            if p.is_file():
+                subprocess.Popen(["/usr/local/bin/goshawk-finder", "--select", str(p)], start_new_session=True)
+            else:
+                subprocess.Popen(["/usr/local/bin/goshawk-finder", str(p)], start_new_session=True)
+
+    @pyqtSlot("QStringList", str)
+    def ShowItemProperties(self, uris: list[str], _startup_id: str) -> None:
+        self.ShowItems(uris, _startup_id)
+
+
+def main() -> int:
+    app = QCoreApplication(sys.argv)
+    bus = QDBusConnection.sessionBus()
+    if not bus.isConnected():
+        return 1
+    obj = FileManager1Adaptor(app)
+    bus.registerObject(
+        "/org/freedesktop/FileManager1",
+        "org.freedesktop.FileManager1",
+        obj,
+        QDBusConnection.RegisterOption.ExportAllSlots,
+    )
+    if not bus.registerService("org.freedesktop.FileManager1"):
+        return 0
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

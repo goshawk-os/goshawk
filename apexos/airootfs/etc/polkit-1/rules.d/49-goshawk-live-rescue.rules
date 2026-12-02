@@ -1,0 +1,8 @@
+// Goshawk OS Live USB Rescue Policy (automatically deleted by Calamares on disk install)
+// Allows wheel-group live session user ('apex') to run Polkit-gated Merlin Assistant
+// boot rescue commands smoothly without entering the live password.
+polkit.addRule(function(action, subject) {
+    if (subject.isInGroup("wheel") && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

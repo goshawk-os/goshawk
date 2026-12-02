@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#132238"/>
+      <stop offset="100%" stop-color="#0B1220"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0A84FF"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg)" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="2.5"/>
+  <!-- Stylized Goshawk Wing / Sweep Arc -->
+  <path d="M28 74 C38 42, 68 28, 98 34 C82 48, 76 62, 74 78 C60 72, 44 74, 28 74 Z" fill="url(#accent)"/>
+  <path d="M36 90 C50 78, 70 76, 94 82 C78 96, 56 100, 36 90 Z" fill="url(#gold)" opacity="0.95"/>
+  <!-- Clean Spark Star -->
+  <path d="M95 52 L98 60 L106 63 L98 66 L95 74 L92 66 L84 63 L92 60 Z" fill="#F8FAFC"/>
+</svg>

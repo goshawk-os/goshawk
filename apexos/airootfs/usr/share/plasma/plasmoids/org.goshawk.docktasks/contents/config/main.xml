@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+
+  <group name="General">
+    <entry name="iconSize" type="Int">
+      <label>Pixel size of each app icon in the dock</label>
+      <default>38</default>
+    </entry>
+    <entry name="iconSpacing" type="Int">
+      <label>Pixel gap between dock icons</label>
+      <default>6</default>
+    </entry>
+    <entry name="hoverZoom" type="Bool">
+      <label>Animate slight icon zoom on hover</label>
+      <default>true</default>
+    </entry>
+    <entry name="hoverZoomScale" type="Int">
+      <label>Hover zoom percentage (100-140)</label>
+      <default>116</default>
+    </entry>
+    <entry name="middleClickNewInstance" type="Bool">
+      <label>Open a new window on middle click</label>
+      <default>true</default>
+    </entry>
+    <entry name="showOnlyCurrentDesktop" type="Bool">
+      <label>Show only windows from the current virtual desktop</label>
+      <default>false</default>
+    </entry>
+    <entry name="showOnlyCurrentScreen" type="Bool">
+      <label>Show only windows from the current screen</label>
+      <default>false</default>
+    </entry>
+    <entry name="launchers" type="StringList">
+      <label>Pinned application launchers</label>
+      <default>applications:org.kde.dolphin.desktop,applications:brave-browser.desktop,applications:condor.desktop,applications:merlin-assistant.desktop,applications:systemsettings.desktop,applications:steam.desktop,applications:vlc.desktop,applications:org.kde.konsole.desktop</default>
+    </entry>
+  </group>
+</kcfg>

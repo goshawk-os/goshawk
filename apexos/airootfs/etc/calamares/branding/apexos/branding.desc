@@ -1,0 +1,35 @@
+---
+componentName: apexos
+
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 1020px,640px
+windowPlacement: center
+
+strings:
+    productName:         "Goshawk OS"
+    shortProductName:    "Goshawk OS"
+    version:             "Rolling"
+    shortVersion:        "Rolling"
+    versionedName:       "Goshawk OS Gaming Edition"
+    shortVersionedName:  "Goshawk OS"
+    bootloaderEntryName: "Goshawk OS"
+    productUrl:          "https://goshawk-os.com"
+    supportUrl:          "https://goshawk-os.com/forum"
+    knownIssuesUrl:      "https://goshawk-os.com/faqs"
+    releaseNotesUrl:     "https://goshawk-os.com"
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "icon.png"
+    productWelcome:      "welcome.png"
+
+slideshow:               "show.qml"
+slideshowAPI:            2
+
+style:
+    SidebarBackground:        "#0A0E17"
+    SidebarText:              "#CBD5E1"
+    SidebarTextCurrent:       "#FFFFFF"
+    SidebarBackgroundCurrent: "#0A84FF"

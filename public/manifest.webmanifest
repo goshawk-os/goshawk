@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "Goshawk OS — Fast, Simple PC Operating System",
+  "short_name": "Goshawk OS",
+  "description": "A fast, free, easy-to-use PC operating system built for everyday people.",
+  "theme_color": "#090C12",
+  "background_color": "#090C12",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/goshawk-favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/goshawk-logo-mark.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

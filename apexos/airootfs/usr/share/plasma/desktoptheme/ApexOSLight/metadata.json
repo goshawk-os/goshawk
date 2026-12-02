@@ -1,0 +1,29 @@
+{
+  "KPlugin": {
+    "Authors": [
+      {
+        "Email": "hello@goshawk-os.com",
+        "Name": "Goshawk OS"
+      }
+    ],
+    "Category": "Plasma Style",
+    "Description": "Rounded Soft Dove frosted-glass Light Plasma style for Goshawk OS.",
+    "EnabledByDefault": true,
+    "Id": "ApexOSLight",
+    "License": "GPL-3.0-or-later",
+    "Name": "Goshawk Light",
+    "Version": "1.0",
+    "Website": "https://goshawk-os.com"
+  },
+  "X-Plasma-API": "5.0",
+  "ContrastEffect": {
+    "enabled": true,
+    "contrast": 0.1,
+    "intensity": 0.3,
+    "saturation": 1.15
+  },
+  "BlurBehindEffect": {
+    "enabled": true
+  },
+  "FallbackTheme": "breeze-light"
+}

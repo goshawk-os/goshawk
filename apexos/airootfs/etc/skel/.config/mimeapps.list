@@ -1,0 +1,31 @@
+[Default Applications]
+application/x-ms-dos-executable=apexos-exe-helper.desktop
+application/x-msdownload=apexos-exe-helper.desktop
+application/x-msi=apexos-exe-helper.desktop
+application/vnd.microsoft.portable-executable=apexos-exe-helper.desktop
+application/pdf=org.kde.okular.desktop
+audio/flac=lyrebird.desktop
+audio/x-flac=lyrebird.desktop
+audio/mpeg=lyrebird.desktop
+audio/mp4=lyrebird.desktop
+audio/aac=lyrebird.desktop
+audio/ogg=lyrebird.desktop
+audio/opus=lyrebird.desktop
+audio/wav=lyrebird.desktop
+audio/x-wav=lyrebird.desktop
+
+[Added Associations]
+application/x-ms-dos-executable=apexos-exe-helper.desktop;
+application/x-msdownload=apexos-exe-helper.desktop;
+application/x-msi=apexos-exe-helper.desktop;
+application/vnd.microsoft.portable-executable=apexos-exe-helper.desktop;
+application/pdf=org.kde.okular.desktop;
+audio/flac=lyrebird.desktop;vlc.desktop;
+audio/x-flac=lyrebird.desktop;vlc.desktop;
+audio/mpeg=lyrebird.desktop;vlc.desktop;
+audio/mp4=lyrebird.desktop;vlc.desktop;
+audio/aac=lyrebird.desktop;vlc.desktop;
+audio/ogg=lyrebird.desktop;vlc.desktop;
+audio/opus=lyrebird.desktop;vlc.desktop;
+audio/wav=lyrebird.desktop;vlc.desktop;
+audio/x-wav=lyrebird.desktop;vlc.desktop;

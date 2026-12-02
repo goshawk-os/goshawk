@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Kingfisher
+GenericName=Photo & Digital Art Studio
+Comment=Offline multi-layer photo editor, digital painting, PSD support, curves, filters, and liquify studio for Goshawk OS
+Exec=/usr/local/bin/kingfisher %f
+Icon=kingfisher
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;Photography;
+MimeType=image/png;image/jpeg;image/webp;image/gif;image/bmp;image/tiff;image/avif;image/vnd.adobe.photoshop;
+Keywords=photo;editor;art;paint;draw;layers;psd;photoshop;gimp;krita;filters;curves;liquify;crop;kingfisher;goshawk;
+StartupNotify=true
+StartupWMClass=kingfisher

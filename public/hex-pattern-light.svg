@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="103.923" viewBox="0 0 60 103.923">
+  <defs>
+    <style>
+      .cad-line {
+        fill: none;
+        stroke: rgba(15, 23, 42, 0.08);
+        stroke-width: 0.9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .cad-accent {
+        fill: none;
+        stroke: rgba(10, 132, 255, 0.16);
+        stroke-width: 1;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .cad-cross {
+        stroke: rgba(10, 132, 255, 0.35);
+        stroke-width: 1;
+        stroke-linecap: square;
+      }
+      .cad-dot {
+        fill: rgba(15, 23, 42, 0.22);
+      }
+    </style>
+  </defs>
+
+  <!-- Architectural Isometric Grid Framework -->
+  <path class="cad-line" d="M0,17.321 L30,0 L60,17.321 L60,51.962 L30,69.282 L0,51.962 Z" />
+  <path class="cad-line" d="M30,69.282 L30,103.923" />
+  <path class="cad-line" d="M0,51.962 L0,86.603 L30,103.923 L60,86.603 L60,51.962" />
+
+  <!-- Diagonal Sub-Axis Struts for Technical Depth -->
+  <path class="cad-accent" d="M0,17.321 L30,34.641 L60,17.321" />
+  <path class="cad-accent" d="M30,34.641 L30,69.282" />
+
+  <!-- CAD Coordinate Crosshairs & Precision Anchors -->
+  <!-- Center Intersection Anchor -->
+  <path class="cad-cross" d="M28,34.641 L32,34.641 M30,32.641 L30,36.641" />
+  <!-- Vertex Anchor Dots -->
+  <circle class="cad-dot" cx="30" cy="0" r="1.1" />
+  <circle class="cad-dot" cx="30" cy="103.923" r="1.1" />
+  <circle class="cad-dot" cx="0" cy="51.962" r="1.1" />
+  <circle class="cad-dot" cx="60" cy="51.962" r="1.1" />
+</svg>

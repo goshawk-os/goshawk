@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Goshawk OS Layout & Theme Switcher (compatibility bridge to apexos-theme-switch)
+# Usage: apexos-layout-switcher [default|win11|center|classic|left|macos|coast-dark|coast-light|dark|light|status]
+
+MODE="${1:-default}"
+STATE_FILE="${HOME}/.config/apexos-layout.state"
+
+case "${MODE}" in
+    status)
+        if [[ -f "${STATE_FILE}" ]]; then
+            cat "${STATE_FILE}"
+        else
+            echo "dark"
+        fi
+        ;;
+    default|win11|center)
+        /usr/local/bin/apexos-theme-switch center
+        ;;
+    classic|left)
+        /usr/local/bin/apexos-theme-switch left
+        ;;
+    dark)
+        /usr/local/bin/apexos-theme-switch dark
+        ;;
+    light)
+        /usr/local/bin/apexos-theme-switch light
+        ;;
+    macos|coast-dark)
+        /usr/local/bin/apexos-theme-switch coast-dark
+        ;;
+    macos-light|coast-light)
+        /usr/local/bin/apexos-theme-switch coast-light
+        ;;
+    *)
+        echo "Usage: apexos-layout-switcher {default|win11|center|classic|left|macos|coast-dark|coast-light|dark|light|status}" >&2
+        exit 1
+        ;;
+esac

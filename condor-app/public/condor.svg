@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Condor App Manager">
+  <defs>
+    <linearGradient id="cd-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141B2B"/>
+      <stop offset="55%" stop-color="#0C111C"/>
+      <stop offset="100%" stop-color="#080B12"/>
+    </linearGradient>
+    <linearGradient id="cd-border" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="cd-wing-top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="cd-wing-low" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="cd-cube-top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle Container -->
+  <rect x="10" y="10" width="236" height="236" rx="56" fill="url(#cd-bg)"/>
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="none" stroke="url(#cd-border)" stroke-width="3"/>
+
+  <!-- Subtle Grid Hairlines -->
+  <g stroke="#94A3B8" stroke-opacity="0.08" stroke-width="1.5">
+    <line x1="88" y1="24" x2="88" y2="232"/>
+    <line x1="168" y1="24" x2="168" y2="232"/>
+    <line x1="24" y1="88" x2="232" y2="88"/>
+    <line x1="24" y1="168" x2="232" y2="168"/>
+  </g>
+
+  <!-- Drop Shadow -->
+  <path d="M44 102 C74 62 128 50 212 66 C182 94 166 116 156 144 C118 128 80 124 44 102 Z" fill="#000000" fill-opacity="0.38" transform="translate(4 10)"/>
+
+  <!-- Soaring Condor Upper Wing -->
+  <path d="M42 100 C74 58 130 46 214 62 C184 90 168 112 156 140 C120 124 80 120 42 100 Z" fill="url(#cd-wing-top)"/>
+
+  <!-- Secondary Lower Wing Sweep -->
+  <path d="M56 130 C92 122 128 128 164 148 C134 164 96 164 56 130 Z" fill="url(#cd-wing-low)"/>
+
+  <!-- Precision Isometric App Package Cube -->
+  <g transform="translate(128 162)">
+    <polygon points="0,-34 34,-16 0,2 -34,-16" fill="url(#cd-cube-top)"/>
+    <polygon points="-34,-16 0,2 0,38 -34,20" fill="#1E40AF"/>
+    <polygon points="34,-16 0,2 0,38 34,20" fill="#3B82F6"/>
+    <!-- Downward Install Arrow on Cube Top -->
+    <path d="M0,-24 L0,-6 M-8,-13 L0,-5 L8,-13" fill="none" stroke="#1E3A8A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Crisp Highlight Feather Crest -->
+  <path d="M98 76 C126 67 160 66 196 71" fill="none" stroke="#E0F2FE" stroke-width="4" stroke-linecap="round" stroke-opacity="0.65"/>
+</svg>

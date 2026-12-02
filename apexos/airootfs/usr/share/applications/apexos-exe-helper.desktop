@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Goshawk OS Windows App Helper
+Comment=Run Windows .exe/.msi installers or install native Linux alternatives
+Exec=/usr/local/bin/apexos-exe-helper %f
+Icon=apexos-exe-helper
+Terminal=false
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/vnd.microsoft.portable-executable;
+Categories=System;Utility;

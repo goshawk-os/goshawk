@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <g fill="#FFFFFF">
+    <!-- Left Sculpted K-Spine -->
+    <path d="M 70 78 L 142 112 L 142 400 L 70 434 Z"/>
+    <!-- Upper Soaring Pinion Feather -->
+    <path d="M 164 214 L 300 78 L 358 78 L 164 272 Z"/>
+    <!-- Primary Swept Goshawk Wing & Diving Lower Blade -->
+    <path d="M 198 268 L 388 78 L 442 78 L 256 264 L 414 434 L 332 434 Z"/>
+  </g>
+</svg>

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="kccTile" x1="15%" y1="5%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#252830"/>
+      <stop offset="55%" stop-color="#17191F"/>
+      <stop offset="100%" stop-color="#0E1015"/>
+    </linearGradient>
+    <linearGradient id="kccGear" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="50%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#64748B"/>
+    </linearGradient>
+    <linearGradient id="kccHub" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFD24C"/>
+      <stop offset="55%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#kccTile)"/>
+  <rect x="3" y="3" width="58" height="58" rx="13" fill="none" stroke="#60CDFF" stroke-opacity="0.34" stroke-width="1.2"/>
+  <g transform="translate(32 32)">
+    <g fill="url(#kccGear)">
+      <rect x="-4.5" y="-20" width="9" height="8" rx="2"/>
+      <rect x="-4.5" y="12" width="9" height="8" rx="2"/>
+      <rect x="-20" y="-4.5" width="8" height="9" rx="2"/>
+      <rect x="12" y="-4.5" width="8" height="9" rx="2"/>
+      <rect x="-4.5" y="-20" width="9" height="8" rx="2" transform="rotate(45)"/>
+      <rect x="-4.5" y="12" width="9" height="8" rx="2" transform="rotate(45)"/>
+      <rect x="-20" y="-4.5" width="8" height="9" rx="2" transform="rotate(45)"/>
+      <rect x="12" y="-4.5" width="8" height="9" rx="2" transform="rotate(45)"/>
+    </g>
+    <circle r="14.5" fill="url(#kccGear)"/>
+    <circle r="8.2" fill="#13151B"/>
+    <circle r="5.2" fill="url(#kccHub)"/>
+  </g>
+</svg>

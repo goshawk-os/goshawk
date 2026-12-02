@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Mockingbird
+GenericName=Windows & Linux Virtualization Studio
+Comment=Run coherent Windows apps and Linux distros side-by-side on Goshawk OS
+Exec=/usr/local/bin/mockingbird %f
+Icon=mockingbird
+Terminal=false
+Categories=System;Emulator;Utility;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/vnd.microsoft.portable-executable;application/x-bat;application/x-ms-shortcut;
+Keywords=mockingbird;parallels;windows;vm;virtual;machine;coherence;qemu;kvm;exe;msi;linux;distro;goshawk;
+StartupNotify=true
+StartupWMClass=mockingbird

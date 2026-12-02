@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="62.354" height="108" viewBox="0 0 62.354 108">
+  <!-- Ultra-subtle, anti-glare studio hexagon pattern for low-strain light mode -->
+  <path d="M0,54.0 L0,18.0 L31.177,0 L62.354,18.0 M0,54.0 L31.177,72.0 L62.354,54.0 M31.177,72.0 L31.177,108" 
+        fill="none" 
+        stroke="rgba(100, 116, 139, 0.08)" 
+        stroke-width="0.85" 
+        stroke-linecap="round" 
+        stroke-linejoin="round"/>
+  
+  <circle cx="31.177" cy="36.0" r="1.0" fill="rgba(100, 116, 139, 0.12)"/>
+</svg>

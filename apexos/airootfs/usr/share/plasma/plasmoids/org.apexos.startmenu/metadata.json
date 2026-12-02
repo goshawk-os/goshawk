@@ -1,0 +1,22 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "hello@goshawk-os.com",
+                "Name": "Goshawk OS"
+            }
+        ],
+        "Category": "Application Launchers",
+        "Description": "Modern centered or left-aligned App Launcher for Goshawk OS with live search, synced favorites, per-app right-click menus, A–Z or grouped apps, and quick power controls.",
+        "Icon": "/usr/share/icons/Goshawk/start-button.svg",
+        "Id": "org.apexos.startmenu",
+        "License": "GPL-3.0-or-later",
+        "Name": "Goshawk App Launcher",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

@@ -1,0 +1,1279 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font_default: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --color_primary_default: #0a84ff;
+    --color_text_default: #f5f5f7;
+    --color_surface_default: #2a2a2c;
+    --border_default: #3a3a3c;
+  }
+
+  html.light {
+    color-scheme: light;
+    --color_text_default: #0f172a;
+    --color_surface_default: #ffffff;
+    --border_default: #cbd5e1;
+  }
+
+  html.passive {
+    color-scheme: light;
+    --color_primary_default: #3b5bdb;
+    --color_text_default: #13203a;
+    --color_surface_default: #d5e0f0;
+    --border_default: #97add0;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #05070D;
+    color: #F5F5F7;
+    font-family: var(--font_default);
+    overflow-x: hidden;
+    min-height: 100vh;
+    margin: 0;
+    padding: 0;
+    line-height: 1.4;
+  }
+
+  #root {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .goshawk-site-root {
+    font-family: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: #090C12;
+    color: #F1F5F9;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .goshawk-site-root h1,
+  .goshawk-site-root h2,
+  .goshawk-site-root h3,
+  .goshawk-site-root .goshawk-display {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    text-wrap: balance;
+  }
+
+  .goshawk-site-root .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  /* Authentic Buttons from mydesktop.club - glassy translucent styling */
+  .vault-btn {
+    font-family: var(--font_default);
+    font-size: 13px;
+    font-weight: 600;
+    color: #F5F5F7;
+    line-height: 1;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 10px;
+    padding: 6px 12px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(8, 14, 28, 0.45);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: color 180ms ease-out, border-color 180ms ease-out, box-shadow 160ms ease, background 180ms ease-out, opacity 180ms ease-out;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  }
+
+  .vault-btn:hover {
+    border-color: #64ACFF;
+    color: #FFFFFF;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .vault-btn-active {
+    background: rgba(10, 132, 255, 0.35) !important;
+    border-color: #0A84FF !important;
+    color: #FFFFFF !important;
+  }
+
+  .vault-btn-primary {
+    font-family: var(--font_default);
+    font-size: 13px;
+    font-weight: 600;
+    color: #FFFFFF;
+    line-height: 1;
+    border-radius: 10px;
+    padding: 6px 14px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: #005CC5;
+    border: 1px solid transparent;
+    transition: border-color 180ms ease-out, box-shadow 180ms ease-out, background 180ms ease-out, opacity 180ms ease-out;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .vault-btn-primary:hover {
+    background: #004BA3;
+  }
+
+  .vault-btn-danger {
+    font-family: var(--font_default);
+    font-size: 13px;
+    font-weight: 600;
+    color: #FF6B6B;
+    line-height: 1;
+    border: 1px solid rgba(255, 69, 58, 0.35);
+    border-radius: 10px;
+    padding: 6px 12px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(35, 10, 18, 0.45);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 180ms ease-out;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .vault-btn-danger:hover {
+    border-color: #FF453A;
+    color: #FFFFFF;
+    background: rgba(255, 69, 58, 0.35);
+  }
+
+  /* Frosted panels replicating mydesktop.club - translucent so you can clearly see what is underneath */
+  .vault-panel,
+  .glass-panel {
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    background: rgba(7, 13, 26, 0.35);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  }
+
+  .vault-card,
+  .glass-card {
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    background: rgba(7, 13, 26, 0.35);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: border-color 180ms ease-out, box-shadow 180ms ease-out, transform 180ms ease-out;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  }
+
+  .vault-card:hover,
+  .glass-card:hover {
+    border-color: #64ACFF;
+  }
+
+  .vault-dropdown,
+  .glass-dropdown {
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 10px;
+    background: rgba(7, 13, 27, 0.85);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.85);
+  }
+
+  /* Standard input field adhering to home page glass style */
+  .vault-input {
+    background: rgba(8, 14, 28, 0.50);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    color: #FFFFFF;
+    font-family: var(--font_default);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+  }
+  .vault-input:focus {
+    border-color: #0A84FF;
+    box-shadow: 0 0 0 1px rgba(10, 132, 255, 0.35);
+    background: rgba(8, 14, 28, 0.70);
+  }
+  .vault-input::placeholder {
+    color: #8E8E93;
+  }
+
+  /* Glassy floating header and footer - translucent so you can clearly see pattern and background underneath */
+  .vault-floating-glass {
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    border-radius: 10px;
+    background: rgba(6, 12, 28, 0.32);
+    backdrop-filter: blur(6px) saturate(160%);
+    -webkit-backdrop-filter: blur(6px) saturate(160%);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+
+  /* Modal backdrop that lets the site's hexagon pattern and deep blue gradient show through */
+  .vault-modal-backdrop {
+    background: rgba(3, 6, 14, 0.75);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+}
+
+/* Beta Strip Scrolling Marquee */
+@keyframes clubBetaScroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.club-beta-strip {
+  height: 28px;
+  width: 100%;
+  overflow: hidden;
+  background: #0A84FF;
+  color: #FFFFFF;
+  font-family: var(--font_default, 'Inter', sans-serif);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 28px;
+}
+
+html.light .club-beta-strip {
+  background: #1E40AF;
+  color: #FFFFFF;
+}
+
+.club-beta-track {
+  display: flex;
+  width: max-content;
+  animation: clubBetaScroll 28s linear infinite;
+  will-change: transform;
+}
+
+.club-beta-set {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.club-beta-set span {
+  display: block;
+  white-space: nowrap;
+  padding-right: 96px;
+}
+
+.club-beta-strip:hover .club-beta-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .club-beta-strip {
+    overflow-x: auto;
+  }
+  .club-beta-track {
+    animation: none;
+    transform: none;
+    will-change: auto;
+  }
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #05070D;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1E293B;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3A3A3C;
+}
+
+/* ==========================================================================
+   REDESIGNED LIGHT THEME SYSTEM - ARCHITECTURAL CAD WORKSPACE & HIGH CONTRAST
+   Concentrating on supreme readability, 12:1+ text contrast, crisp card elevations,
+   and clean geometric CAD blueprint presence.
+   ========================================================================== */
+
+/* ==========================================================================
+   REDESIGNED LIGHT THEME SYSTEM - EYE-FRIENDLY MATTE STUDIO & ARCHITECTURAL PAPER
+   Eliminates eye-strain, glare, and photophobia. Uses soothing titanium-slate
+   canvas (#E5E9EE), warm matte porcelain surfaces (#F8FAFC), frosted translucent
+   glass, and deep charcoal slate text (#1E293B) with 12:1+ WCAG AAA readability.
+   ========================================================================== */
+
+html.light {
+  color-scheme: light;
+}
+
+html.light body {
+  background-color: #E5E9EE;
+  color: #1E293B;
+}
+
+/* --- LIGHT THEME: BUTTONS (.vault-btn) --- */
+html.light .vault-btn {
+  color: #1E293B !important;
+  border: 1px solid #CBD5E1 !important;
+  background: #F8FAFC !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  font-weight: 600;
+  transition: all 180ms ease;
+}
+
+html.light .vault-btn:not(.vault-btn-primary):not([class*="bg-"]):not([class*="!bg-"]) {
+  color: #1E293B !important;
+}
+
+html.light .vault-btn:not(.vault-btn-primary):not([class*="bg-"]):not([class*="!bg-"]) span,
+html.light .vault-btn:not(.vault-btn-primary):not([class*="bg-"]):not([class*="!bg-"]) p {
+  color: #1E293B !important;
+}
+
+/* Hover state on light buttons */
+html.light .vault-btn:hover:not(.vault-btn-primary):not([class*="bg-"]):not([class*="!bg-"]) {
+  border-color: #2563EB !important;
+  color: #1D4ED8 !important;
+  background: #EEF4FF !important;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.14) !important;
+}
+
+html.light .vault-btn:hover:not(.vault-btn-primary):not([class*="bg-"]):not([class*="!bg-"]) span {
+  color: #1D4ED8 !important;
+}
+
+/* Active tab / button state */
+html.light .vault-btn-active {
+  background: #E0EDFF !important;
+  border-color: #2563EB !important;
+  color: #1D4ED8 !important;
+  font-weight: 700 !important;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.16) !important;
+}
+
+html.light .vault-btn-active span {
+  color: #1D4ED8 !important;
+}
+
+/* Danger / Delete button in light mode */
+html.light .vault-btn-danger {
+  color: #DC2626 !important;
+  border: 1px solid #FECACA !important;
+  background: #FEF2F2 !important;
+  font-weight: 600 !important;
+}
+
+html.light .vault-btn-danger:hover {
+  border-color: #EF4444 !important;
+  color: #B91C1C !important;
+  background: #FEE2E2 !important;
+}
+
+/* Primary buttons and colored action buttons ALWAYS maintain pure crisp white text */
+html.light .vault-btn-primary,
+html.light .vault-btn-primary *,
+html.light button.bg-\[\#0A84FF\],
+html.light button.bg-\[\#0A84FF\] *,
+html.light button.bg-\[\#007AFF\],
+html.light button.bg-\[\#007AFF\] *,
+html.light button.bg-\[\#005CC5\],
+html.light button.bg-\[\#005CC5\] *,
+html.light button.bg-\[\#003875\],
+html.light button.bg-\[\#003875\] *,
+html.light button.bg-\[\#004BA3\],
+html.light button.bg-\[\#004BA3\] *,
+html.light button.bg-\[\#0071E3\],
+html.light button.bg-\[\#0071E3\] *,
+html.light button.bg-\[\#0066CC\],
+html.light button.bg-\[\#0066CC\] *,
+html.light button.bg-\[\#1D4ED8\],
+html.light button.bg-\[\#1D4ED8\] *,
+html.light button.bg-\[\#2563EB\],
+html.light button.bg-\[\#2563EB\] *,
+html.light button.bg-blue-600,
+html.light button.bg-blue-600 *,
+html.light button.bg-blue-700,
+html.light button.bg-blue-700 *,
+html.light button.bg-indigo-600,
+html.light button.bg-indigo-600 *,
+html.light button.bg-indigo-700,
+html.light button.bg-indigo-700 *,
+html.light button.bg-purple-600,
+html.light button.bg-purple-600 *,
+html.light button.bg-purple-700,
+html.light button.bg-purple-700 *,
+html.light button.bg-cyan-600,
+html.light button.bg-cyan-600 *,
+html.light button.bg-teal-600,
+html.light button.bg-teal-600 *,
+html.light button.bg-amber-600,
+html.light button.bg-amber-600 *,
+html.light button.bg-emerald-600,
+html.light button.bg-emerald-600 *,
+html.light button.bg-rose-600,
+html.light button.bg-rose-600 *,
+html.light .bg-\[\#0A84FF\],
+html.light .bg-\[\#0A84FF\] *,
+html.light .bg-\[\#007AFF\],
+html.light .bg-\[\#007AFF\] *,
+html.light .bg-\[\#005CC5\],
+html.light .bg-\[\#005CC5\] *,
+html.light .bg-\[\#003875\],
+html.light .bg-\[\#003875\] *,
+html.light .bg-\[\#004BA3\],
+html.light .bg-\[\#004BA3\] *,
+html.light .bg-\[\#0071E3\],
+html.light .bg-\[\#0071E3\] *,
+html.light .bg-\[\#0066CC\],
+html.light .bg-\[\#0066CC\] *,
+html.light .bg-\[\#1D4ED8\],
+html.light .bg-\[\#1D4ED8\] *,
+html.light .bg-\[\#2563EB\],
+html.light .bg-\[\#2563EB\] *,
+html.light .bg-blue-600,
+html.light .bg-blue-600 *,
+html.light .bg-blue-700,
+html.light .bg-blue-700 *,
+html.light .bg-indigo-600,
+html.light .bg-indigo-600 *,
+html.light .bg-indigo-700,
+html.light .bg-indigo-700 *,
+html.light .bg-purple-600,
+html.light .bg-purple-600 *,
+html.light .bg-purple-700,
+html.light .bg-purple-700 *,
+html.light .bg-cyan-600,
+html.light .bg-cyan-600 *,
+html.light .bg-teal-600,
+html.light .bg-teal-600 *,
+html.light .bg-amber-600,
+html.light .bg-amber-600 *,
+html.light .bg-emerald-600,
+html.light .bg-emerald-600 *,
+html.light .bg-rose-600,
+html.light .bg-rose-600 *,
+html.light .bg-rose-500,
+html.light .bg-rose-500 *,
+html.light .from-purple-600,
+html.light .from-purple-600 *,
+html.light .from-indigo-600,
+html.light .from-indigo-600 *,
+html.light .from-blue-600,
+html.light .from-blue-600 * {
+  color: #FFFFFF !important;
+}
+
+/* --- LIGHT THEME: PANELS & CARDS (Soothing Matte Studio Porcelain) --- */
+html.light .vault-panel,
+html.light .glass-panel {
+  border: 1px solid #CBD5E1 !important;
+  background: #F8FAFC !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.03);
+  color: #1E293B;
+}
+
+html.light .vault-card,
+html.light .glass-card {
+  border: 1px solid #CBD5E1 !important;
+  background: #F8FAFC !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.02);
+  color: #1E293B;
+}
+
+html.light .vault-card:hover,
+html.light .glass-card:hover {
+  border-color: #2563EB !important;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.14), 0 3px 8px rgba(37, 99, 235, 0.06);
+}
+
+/* --- LIGHT THEME: TRANSLUCENT FROSTED GLASS (Top Bar & Floating Dock) --- */
+html.light .vault-floating-glass {
+  border: 1px solid rgba(203, 213, 225, 0.85) !important;
+  background: rgba(248, 250, 252, 0.88) !important;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+  color: #1E293B;
+}
+
+/* --- LIGHT THEME: DROPDOWNS & INPUTS --- */
+html.light .vault-dropdown,
+html.light .glass-dropdown {
+  border: 1px solid #CBD5E1 !important;
+  background: #FFFFFF !important;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.04);
+  color: #1E293B;
+}
+
+html.light .vault-input {
+  background: #F8FAFC !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #1E293B !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+html.light .vault-input:focus {
+  border-color: #2563EB !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.20) !important;
+  background: #FFFFFF !important;
+}
+
+html.light .vault-input::placeholder {
+  color: #64748B !important;
+}
+
+html.light .vault-modal-backdrop {
+  background: rgba(15, 23, 42, 0.60);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* --- LIGHT THEME: PROTECTED MEDIA OVERLAYS OVER WALLPAPER IMAGES --- */
+/* Badges, tags, views, and action buttons floating directly over wallpaper images
+   MUST preserve dark scrims and pure white text so they are razor-sharp over any image! */
+html.light .vault-card .group-hover\:opacity-100 .bg-black\/60,
+html.light .vault-card .group-hover\:opacity-100 .bg-black\/50,
+html.light .vault-card .opacity-0.group-hover\:opacity-100 .bg-black\/60,
+html.light .vault-card .opacity-0.group-hover\:opacity-100 .bg-black\/50,
+html.light .image-overlay-badge,
+html.light .image-overlay-action {
+  background-color: rgba(0, 0, 0, 0.65) !important;
+  color: #FFFFFF !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+html.light .vault-card .group-hover\:opacity-100 .text-slate-200,
+html.light .vault-card .group-hover\:opacity-100 .text-slate-300,
+html.light .vault-card .group-hover\:opacity-100 .text-white,
+html.light .vault-card .opacity-0.group-hover\:opacity-100 .text-slate-200,
+html.light .vault-card .opacity-0.group-hover\:opacity-100 .text-slate-300,
+html.light .vault-card .opacity-0.group-hover\:opacity-100 .text-white {
+  color: #FFFFFF !important;
+}
+
+/* --- LIGHT THEME: TYPOGRAPHY & CONTRAST HIERARCHY --- */
+html.light h1:not(.dark-immersion-scope *):not(.vault-btn-primary *):not([class*="bg-blue-"] *):not([class*="bg-emerald-"] *):not([class*="bg-rose-"] *),
+html.light h2:not(.dark-immersion-scope *):not(.vault-btn-primary *):not([class*="bg-blue-"] *):not([class*="bg-emerald-"] *):not([class*="bg-rose-"] *),
+html.light h3:not(.dark-immersion-scope *):not(.vault-btn-primary *):not([class*="bg-blue-"] *):not([class*="bg-emerald-"] *):not([class*="bg-rose-"] *),
+html.light h4:not(.dark-immersion-scope *):not(.vault-btn-primary *):not([class*="bg-blue-"] *):not([class*="bg-emerald-"] *):not([class*="bg-rose-"] *),
+html.light h5:not(.dark-immersion-scope *):not(.vault-btn-primary *):not([class*="bg-blue-"] *):not([class*="bg-emerald-"] *):not([class*="bg-rose-"] *) {
+  color: #0F172A !important;
+}
+
+html.light .text-white:not(.dark-immersion-scope *):not(.dark-immersion-scope):not(.vault-btn-primary):not(.vault-btn-primary *):not([class*="bg-[#0A84FF]"]):not([class*="bg-[#0A84FF]"] *):not([class*="bg-[#007AFF]"]):not([class*="bg-[#007AFF]"] *):not([class*="bg-[#005CC5]"]):not([class*="bg-[#005CC5]"] *):not([class*="bg-[#003875]"]):not([class*="bg-[#003875]"] *):not([class*="bg-[#004BA3]"]):not([class*="bg-[#004BA3]"] *):not([class*="bg-[#0071E3]"]):not([class*="bg-[#0071E3]"] *):not([class*="bg-[#0066CC]"]):not([class*="bg-[#0066CC]"] *):not([class*="bg-[#1D4ED8]"]):not([class*="bg-[#1D4ED8]"] *):not([class*="bg-[#2563EB]"]):not([class*="bg-[#2563EB]"] *):not([class*="bg-blue-"]):not([class*="bg-blue-"] *):not([class*="bg-indigo-6"]):not([class*="bg-indigo-6"] *):not([class*="bg-indigo-7"]):not([class*="bg-indigo-7"] *):not([class*="bg-emerald-"]):not([class*="bg-emerald-"] *):not([class*="bg-rose-"]):not([class*="bg-rose-"] *):not([class*="bg-purple-6"]):not([class*="bg-purple-6"] *):not([class*="bg-purple-7"]):not([class*="bg-purple-7"] *):not([class*="bg-cyan-6"]):not([class*="bg-cyan-6"] *):not([class*="bg-teal-6"]):not([class*="bg-teal-6"] *):not([class*="bg-amber-6"]):not([class*="bg-amber-6"] *):not([class*="from-purple-6"]):not([class*="from-purple-6"] *):not([class*="from-indigo-6"]):not([class*="from-indigo-6"] *):not([class*="from-blue-6"]):not([class*="from-blue-6"] *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.image-overlay-action *) {
+  color: #0F172A !important;
+}
+
+html.light .text-\[\#F5F5F7\]:not(.dark-immersion-scope *):not(.vault-btn-primary):not(.vault-btn-primary *):not([class*="bg-"]):not([class*="bg-"] *) {
+  color: #0F172A !important;
+}
+
+html.light .text-slate-100:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.image-overlay-action *),
+html.light .text-slate-200:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.image-overlay-action *) {
+  color: #1E293B !important;
+}
+
+html.light .text-slate-300:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.image-overlay-action *) {
+  color: #334155 !important;
+}
+
+html.light .text-slate-400:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.image-overlay-action *) {
+  color: #475569 !important;
+}
+
+html.light .text-slate-500:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.image-overlay-action *) {
+  color: #475569 !important;
+}
+
+/* Semi-transparent white utility classes become crisp muted slate on light/passive surfaces */
+html.light .text-white\/90:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.image-overlay-badge *):not(.image-overlay-action *),
+html.light .text-white\/80:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.image-overlay-badge *):not(.image-overlay-action *) {
+  color: #1E293B !important;
+}
+
+html.light .text-white\/70:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.image-overlay-badge *):not(.image-overlay-action *),
+html.light .text-white\/60:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.image-overlay-badge *):not(.image-overlay-action *) {
+  color: #334155 !important;
+}
+
+html.light .text-white\/50:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.image-overlay-badge *):not(.image-overlay-action *),
+html.light .text-white\/40:not(.dark-immersion-scope *):not(.vault-btn-primary *):not(.image-overlay-badge *):not(.image-overlay-action *) {
+  color: #475569 !important;
+}
+
+/* Vivid high-contrast blue for light & passive mode (WCAG AAA compliant) */
+html.light .text-\[\#409CFF\]:not(.dark-immersion-scope *):not(.image-overlay-badge *):not(.image-overlay-action *) {
+  color: #0066CC !important;
+}
+
+/* Status & accent colors in light & passive modes — deep WCAG AA/AAA ink hues */
+html.light .text-blue-100:not(.dark-immersion-scope *),
+html.light .text-blue-200:not(.dark-immersion-scope *),
+html.light .text-blue-300:not(.dark-immersion-scope *),
+html.light .text-blue-400:not(.dark-immersion-scope *) {
+  color: #1D4ED8 !important;
+}
+
+html.light .text-indigo-200:not(.dark-immersion-scope *),
+html.light .text-indigo-300:not(.dark-immersion-scope *),
+html.light .text-indigo-400:not(.dark-immersion-scope *) {
+  color: #3730A3 !important;
+}
+
+html.light .text-sky-200:not(.dark-immersion-scope *),
+html.light .text-sky-300:not(.dark-immersion-scope *),
+html.light .text-sky-400:not(.dark-immersion-scope *) {
+  color: #0369A1 !important;
+}
+
+html.light .text-purple-200:not(.dark-immersion-scope *),
+html.light .text-purple-300:not(.dark-immersion-scope *),
+html.light .text-purple-400:not(.dark-immersion-scope *),
+html.light .text-fuchsia-200:not(.dark-immersion-scope *),
+html.light .text-fuchsia-300:not(.dark-immersion-scope *) {
+  color: #6B21A8 !important;
+}
+
+html.light .text-amber-100:not(.dark-immersion-scope *),
+html.light .text-amber-200:not(.dark-immersion-scope *),
+html.light .text-amber-300:not(.dark-immersion-scope *),
+html.light .text-amber-400:not(.dark-immersion-scope *) {
+  color: #92400E !important;
+}
+
+html.light .text-emerald-200:not(.dark-immersion-scope *),
+html.light .text-emerald-300:not(.dark-immersion-scope *),
+html.light .text-emerald-400:not(.dark-immersion-scope *),
+html.light .text-teal-200:not(.dark-immersion-scope *),
+html.light .text-teal-300:not(.dark-immersion-scope *),
+html.light .text-teal-400:not(.dark-immersion-scope *) {
+  color: #065F46 !important;
+}
+
+html.light .text-rose-200:not(.dark-immersion-scope *),
+html.light .text-rose-300:not(.dark-immersion-scope *),
+html.light .text-rose-400:not(.dark-immersion-scope *) {
+  color: #9F1239 !important;
+}
+
+html.light .text-cyan-100:not(.dark-immersion-scope *),
+html.light .text-cyan-200:not(.dark-immersion-scope *),
+html.light .text-cyan-300:not(.dark-immersion-scope *),
+html.light .text-cyan-400:not(.dark-immersion-scope *) {
+  color: #0E7490 !important;
+}
+
+/* Hover typography */
+html.light .hover\:text-white:hover:not(.dark-immersion-scope *):not(.vault-btn-primary):not([class*="bg-[#0A84FF]"]):not([class*="bg-[#005CC5]"]):not([class*="bg-[#003875]"]):not([class*="bg-blue-"]):not([class*="bg-indigo-6"]):not([class*="bg-emerald-"]):not([class*="bg-rose-"]):not([class*="bg-purple-6"]):not([class*="bg-purple-7"]):not([class*="bg-cyan-6"]):not([class*="bg-amber-6"]):not([class*="from-purple-6"]):not([class*="from-indigo-6"]):not([class*="from-blue-6"]):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-action):not(.image-overlay-action *) {
+  color: #0F172A !important;
+}
+
+html.light button.hover\:text-white:hover:not(.dark-immersion-scope *):not(.vault-btn-primary):not([class*="bg-[#0A84FF]"]):not([class*="bg-[#005CC5]"]):not([class*="bg-[#003875]"]):not([class*="bg-blue-"]):not([class*="bg-indigo-6"]):not([class*="bg-emerald-"]):not([class*="bg-rose-"]):not([class*="bg-purple-6"]):not([class*="bg-cyan-6"]):not([class*="bg-amber-6"]):not([class*="from-purple-6"]):not([class*="from-indigo-6"]):not([class*="from-blue-6"]):not(.image-overlay-action):not(.image-overlay-action *),
+html.light a.hover\:text-white:hover:not(.dark-immersion-scope *):not([class*="bg-"]) {
+  color: #0066CC !important;
+}
+
+/* Final high-priority guarantee: solid dark-colored selected buttons & badges always render pure white text/icons */
+html.light .bg-\[\#005CC5\],
+html.light .bg-\[\#005CC5\] *,
+html.light .bg-\[\#003875\],
+html.light .bg-\[\#003875\] *,
+html.light .bg-\[\#004BA3\],
+html.light .bg-\[\#004BA3\] *,
+html.light .bg-\[\#0A84FF\],
+html.light .bg-\[\#0A84FF\] *,
+html.light .bg-\[\#007AFF\],
+html.light .bg-\[\#007AFF\] *,
+html.light .bg-indigo-600,
+html.light .bg-indigo-600 *,
+html.light .bg-purple-600,
+html.light .bg-purple-600 *,
+html.light .bg-amber-600,
+html.light .bg-amber-600 *,
+html.light .bg-cyan-600,
+html.light .bg-cyan-600 *,
+html.light .bg-emerald-600,
+html.light .bg-emerald-600 *,
+html.light .from-purple-600,
+html.light .from-purple-600 *,
+html.light .from-indigo-600,
+html.light .from-indigo-600 *,
+html.light .from-blue-600,
+html.light .from-blue-600 * {
+  color: #FFFFFF !important;
+}
+
+html.light .hover\:text-slate-200:hover:not(.dark-immersion-scope *),
+html.light .hover\:text-slate-300:hover:not(.dark-immersion-scope *) {
+  color: #0F172A !important;
+}
+
+/* --- LIGHT THEME: BORDERS & CONTAINERS --- */
+html.light .border-white\/5:not(.dark-immersion-scope *),
+html.light .border-white\/10:not(.dark-immersion-scope *),
+html.light .border-white\/15:not(.dark-immersion-scope *),
+html.light .border-white\/20:not(.dark-immersion-scope *),
+html.light .border-white\/25:not(.dark-immersion-scope *),
+html.light .border-white\/30:not(.dark-immersion-scope *) {
+  border-color: #CBD5E1 !important;
+}
+
+html.light .border-\[\#3A3A3C\]:not(.dark-immersion-scope *) {
+  border-color: #CBD5E1 !important;
+}
+
+/* Convert dark control boxes & admin/modal panels to crisp light controls in light mode */
+html.light .bg-black\/20:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light .bg-black\/25:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light .bg-black\/30:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light .bg-black\/35:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light .bg-black\/40:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light .bg-black\/50:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light .bg-black\/55:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light .bg-black\/60:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.aspect-\[16\/10\]):not(.aspect-video):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.fixed),
+html.light .bg-black\/70:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.aspect-\[16\/10\]):not(.aspect-video):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.fixed):not(.absolute),
+html.light .bg-black\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.aspect-\[16\/10\]):not(.aspect-video):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.fixed):not(.absolute) {
+  background-color: #F1F5F9 !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+html.light .bg-white\/5:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-btn-primary *):not([class*="bg-[#0"] *):not([class*="bg-blue-6"] *):not([class*="bg-indigo-6"] *):not([class*="bg-purple-6"] *):not([class*="from-"] *) {
+  background-color: #F1F5F9 !important;
+  border-color: #E2E8F0 !important;
+  color: #0F172A !important;
+}
+
+html.light .bg-white\/10:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-btn-primary *):not([class*="bg-[#0"] *):not([class*="bg-blue-6"] *):not([class*="bg-indigo-6"] *):not([class*="bg-purple-6"] *):not([class*="from-"] *) {
+  background-color: #E2E8F0 !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+html.light .hover\:bg-white\/10:hover:not(.dark-immersion-scope):not(.dark-immersion-scope *) {
+  background-color: #E2E8F0 !important;
+}
+
+html.light .hover\:bg-white\/15:hover:not(.dark-immersion-scope):not(.dark-immersion-scope *) {
+  background-color: #CBD5E1 !important;
+}
+
+html.light select {
+  background-color: #FFFFFF !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+html.light select option {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+html.light .bg-\[\#0b101e\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#070D1B\]:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.aspect-\[16\/10\]):not(.aspect-video),
+html.light .bg-\[\#05070D\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#050A15\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0B152B\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-slate-900:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.aspect-\[16\/10\]):not(.aspect-video),
+html.light .bg-slate-900\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-slate-800:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.aspect-\[16\/10\]):not(.aspect-video):not(.rounded-full) {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+/* Light Mode AI Studio, Admin & Modal Panels */
+html.light .bg-\[\#070D1B\]\/95:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#070D1B\]\/90:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#070D1B\]\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#070D1B\]\/75:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#070D1B\]\/60:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0A1224\]\/95:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0A1224\]\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0A1224\]\/70:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0A1224\]\/60:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0B1221\]\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0B132B\]\/95:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0B152B\]\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0B152B\]\/70:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0B152B\]\/60:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0B152B\]\/40:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#070B14\]\/90:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#06152B\]\/90:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#080E1E\]\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#0B0F19\]\/85:not(.dark-immersion-scope):not(.dark-immersion-scope *) {
+  background-color: #F8FAFD !important;
+  border-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
+
+/* Light Mode Studio Canvas & Preview Area */
+html.light .bg-\[\#040711\]\/90:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#040711\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#050814\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light .bg-\[\#060A14\]\/85:not(.dark-immersion-scope):not(.dark-immersion-scope *) {
+  background-color: #F1F5F9 !important;
+  color: #0F172A !important;
+}
+
+/* Light Mode Dialog and Modal Dividers */
+html.light .divide-white\/10 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #E2E8F0 !important;
+}
+
+html.light .vault-card .bg-\[\#070D1B\]\/50 {
+  background-color: #FFFFFF !important;
+  border-top-color: #E2E8F0 !important;
+}
+
+
+html.light .vault-card .bg-\[\#0B152B\]\/45 {
+  background-color: #F1F5F9 !important;
+  border-color: #CBD5E1 !important;
+  color: #334155 !important;
+}
+
+/* Light Mode Scrollbars */
+html.light ::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+
+html.light ::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* ==========================================================================
+   PASSIVE MODE — SOFT HORIZON MIST (MIDWAY BETWEEN PREVIOUS PASSIVE & LIGHT)
+   Airy, colourful periwinkle-sky, gentle lavender, and seafoam-teal washes
+   over calm mid-tone mist surfaces (#B9C8DF canvas, #D5E0F0 panels) with
+   crisp deep-indigo ink (#13203A) and vibrant cobalt-violet accents.
+   ========================================================================== */
+
+html.light.passive {
+  color-scheme: light;
+}
+
+html.light.passive body {
+  background-color: #B9C8DF;
+  color: #13203A;
+}
+
+/* Passive Mode Buttons — tinted horizon glass with colourful cobalt-indigo hover */
+html.light.passive .vault-btn:not(.vault-btn-primary):not(.vault-btn-active):not([class*="bg-"]):not([class*="!bg-"]) {
+  color: #162442 !important;
+  border: 1px solid #96ACD0 !important;
+  background: linear-gradient(180deg, rgba(226, 235, 249, 0.94) 0%, rgba(211, 224, 244, 0.92) 100%) !important;
+  box-shadow: 0 1px 3px rgba(30, 58, 138, 0.08);
+}
+
+html.light.passive .vault-btn:hover:not(.vault-btn-primary):not([class*="bg-"]):not([class*="!bg-"]) {
+  border-color: #4F46E5 !important;
+  color: #312E81 !important;
+  background: linear-gradient(135deg, #DBEAFE 0%, #E0E7FF 100%) !important;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.18) !important;
+}
+
+html.light.passive .vault-btn:hover:not(.vault-btn-primary):not([class*="bg-"]):not([class*="!bg-"]) span {
+  color: #312E81 !important;
+}
+
+html.light.passive .vault-btn-active {
+  background: linear-gradient(135deg, #2563EB 0%, #4F46E5 100%) !important;
+  border-color: #3730A3 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.28) !important;
+}
+
+html.light.passive .vault-btn-active,
+html.light.passive .vault-btn-active * {
+  color: #FFFFFF !important;
+}
+
+html.light.passive .vault-btn-primary {
+  background: linear-gradient(135deg, #2563EB 0%, #4F46E5 100%) !important;
+  border-color: rgba(99, 102, 241, 0.5) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.28);
+}
+
+html.light.passive .vault-btn-primary:hover {
+  background: linear-gradient(135deg, #1D4ED8 0%, #4338CA 100%) !important;
+}
+
+/* Passive Mode Panels, Cards & Frosted Tinted Glass */
+html.light.passive .vault-panel,
+html.light.passive .glass-panel {
+  border: 1px solid rgba(139, 163, 204, 0.78) !important;
+  background: linear-gradient(145deg, rgba(219, 229, 245, 0.92) 0%, rgba(224, 229, 246, 0.90) 52%, rgba(212, 232, 242, 0.90) 100%) !important;
+  box-shadow: 0 4px 16px rgba(30, 58, 138, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.48);
+  color: #13203A;
+}
+
+html.light.passive .vault-card,
+html.light.passive .glass-card {
+  border: 1px solid rgba(142, 166, 206, 0.78) !important;
+  background: rgba(217, 228, 244, 0.92) !important;
+  box-shadow: 0 3px 12px rgba(30, 58, 138, 0.08);
+  color: #13203A;
+}
+
+html.light.passive .vault-card:hover,
+html.light.passive .glass-card:hover {
+  border-color: #4F46E5 !important;
+  box-shadow: 0 12px 28px rgba(79, 70, 229, 0.18), 0 4px 10px rgba(20, 184, 166, 0.12);
+}
+
+html.light.passive .vault-floating-glass {
+  border: 1px solid rgba(135, 160, 204, 0.78) !important;
+  background: linear-gradient(90deg, rgba(204, 219, 242, 0.90) 0%, rgba(214, 221, 244, 0.90) 50%, rgba(201, 224, 238, 0.90) 100%) !important;
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow: 0 6px 22px rgba(30, 58, 138, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  color: #13203A;
+}
+
+html.light.passive .vault-dropdown,
+html.light.passive .glass-dropdown {
+  border: 1px solid #96ACD0 !important;
+  background: linear-gradient(180deg, #DAE4F4 0%, #D3DFF2 100%) !important;
+  box-shadow: 0 18px 40px rgba(30, 58, 138, 0.18), 0 4px 10px rgba(79, 70, 229, 0.08);
+  color: #13203A;
+}
+
+html.light.passive .vault-input,
+html.light.passive select {
+  background-color: #E3ECF8 !important;
+  border-color: #93A9CE !important;
+  color: #13203A !important;
+}
+
+html.light.passive .vault-input:focus {
+  border-color: #4F46E5 !important;
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.22) !important;
+  background-color: #EDF3FC !important;
+}
+
+html.light.passive .vault-input::placeholder {
+  color: #4B5D7A !important;
+}
+
+html.light.passive select option {
+  background-color: #DCE6F5 !important;
+  color: #13203A !important;
+}
+
+html.light.passive .vault-modal-backdrop {
+  background: rgba(30, 41, 68, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Harmonize tool, studio, and admin light-branch surfaces into Soft Horizon Mist */
+html.light.passive .bg-\[\#E5E9EE\]:not(.dark-immersion-scope):not(.dark-immersion-scope *) {
+  background-color: #B9C8DF !important;
+  color: #13203A !important;
+}
+
+html.light.passive .bg-\[\#F8FAFC\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#F8FAFC\]\/95:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#F3F6FA\]\/95:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#F1F5F9\]:not(.dark-immersion-scope):not(.dark-immersion-scope *) {
+  background-color: #D4E0F2 !important;
+  color: #13203A !important;
+}
+
+html.light.passive .bg-white:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.rounded-full),
+html.light.passive .bg-white\/95:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-white\/90:not(.dark-immersion-scope):not(.dark-immersion-scope *) {
+  background-color: #DCE7F7 !important;
+  color: #13203A !important;
+}
+
+html.light.passive .bg-slate-50:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-slate-100:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-slate-200\/70:not(.dark-immersion-scope):not(.dark-immersion-scope *) {
+  background-color: #CBD9EE !important;
+  color: #13203A !important;
+}
+
+html.light.passive .border-slate-200:not(.dark-immersion-scope *),
+html.light.passive .border-slate-300:not(.dark-immersion-scope *) {
+  border-color: #96ACD0 !important;
+}
+
+html.light.passive .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.light.passive .divide-slate-300 > :not([hidden]) ~ :not([hidden]),
+html.light.passive .divide-white\/10 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(138, 163, 204, 0.72) !important;
+}
+
+/* Harmonize converted dark surfaces (Admin sections, modals, controls) into Horizon Mist */
+html.light.passive .bg-\[\#0b101e\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#070D1B\]:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.aspect-\[16\/10\]):not(.aspect-video),
+html.light.passive .bg-\[\#05070D\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#050A15\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0B152B\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-slate-900:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.aspect-\[16\/10\]):not(.aspect-video),
+html.light.passive .bg-slate-900\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-slate-800:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.aspect-\[16\/10\]):not(.aspect-video):not(.rounded-full) {
+  background-color: #D5E0F1 !important;
+  color: #13203A !important;
+}
+
+html.light.passive .bg-\[\#070D1B\]\/95:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#070D1B\]\/90:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#070D1B\]\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#070D1B\]\/75:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#070D1B\]\/60:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0A1224\]\/95:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0A1224\]\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0A1224\]\/70:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0A1224\]\/60:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0B1221\]\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0B132B\]\/95:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0B152B\]\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0B152B\]\/70:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0B152B\]\/60:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0B152B\]\/40:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#070B14\]\/90:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#06152B\]\/90:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#080E1E\]\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#0B0F19\]\/85:not(.dark-immersion-scope):not(.dark-immersion-scope *) {
+  background-color: #CBD8EC !important;
+  border-color: #96ACD0 !important;
+  color: #13203A !important;
+}
+
+html.light.passive .bg-\[\#040711\]\/90:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#040711\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#050814\]:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-\[\#060A14\]\/85:not(.dark-immersion-scope):not(.dark-immersion-scope *),
+html.light.passive .bg-black\/20:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light.passive .bg-black\/25:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light.passive .bg-black\/30:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light.passive .bg-black\/35:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light.passive .bg-black\/40:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light.passive .bg-black\/50:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light.passive .bg-black\/55:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.fixed),
+html.light.passive .bg-black\/60:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.aspect-\[16\/10\]):not(.aspect-video):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.fixed),
+html.light.passive .bg-black\/70:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.aspect-\[16\/10\]):not(.aspect-video):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.fixed):not(.absolute),
+html.light.passive .bg-black\/80:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.aspect-\[16\/10\]):not(.aspect-video):not(.vault-card .group-hover\:opacity-100 *):not(.image-overlay-badge):not(.image-overlay-badge *):not(.image-overlay-action):not(.fixed):not(.absolute) {
+  background-color: #C7D6EC !important;
+  border-color: #93A9CE !important;
+  color: #13203A !important;
+}
+
+html.light.passive .bg-white\/5:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-btn-primary *):not([class*="bg-[#0"] *):not([class*="bg-blue-6"] *):not([class*="bg-indigo-6"] *):not([class*="bg-purple-6"] *):not([class*="from-"] *) {
+  background-color: rgba(206, 219, 240, 0.78) !important;
+  border-color: rgba(145, 168, 206, 0.72) !important;
+  color: #13203A !important;
+}
+
+html.light.passive .bg-white\/10:not(.dark-immersion-scope):not(.dark-immersion-scope *):not(.vault-btn-primary *):not([class*="bg-[#0"] *):not([class*="bg-blue-6"] *):not([class*="bg-indigo-6"] *):not([class*="bg-purple-6"] *):not([class*="from-"] *) {
+  background-color: rgba(193, 210, 236, 0.84) !important;
+  border-color: rgba(139, 163, 204, 0.78) !important;
+  color: #13203A !important;
+}
+
+html.light.passive .hover\:bg-white\/10:hover:not(.dark-immersion-scope):not(.dark-immersion-scope *) {
+  background-color: rgba(182, 202, 234, 0.88) !important;
+}
+
+html.light.passive .from-\[\#0B1427\]\/90 {
+  background-image: linear-gradient(135deg, rgba(212, 226, 248, 0.94) 0%, rgba(221, 222, 248, 0.92) 52%, rgba(204, 233, 241, 0.94) 100%) !important;
+  border-color: rgba(132, 157, 201, 0.82) !important;
+  box-shadow: 0 8px 26px rgba(30, 58, 138, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+}
+
+/* Colourful refined borders & vivid accessible accents */
+html.light.passive .border-white\/5:not(.dark-immersion-scope *),
+html.light.passive .border-white\/10:not(.dark-immersion-scope *),
+html.light.passive .border-white\/15:not(.dark-immersion-scope *),
+html.light.passive .border-white\/20:not(.dark-immersion-scope *),
+html.light.passive .border-white\/25:not(.dark-immersion-scope *),
+html.light.passive .border-white\/30:not(.dark-immersion-scope *),
+html.light.passive .border-\[\#3A3A3C\]:not(.dark-immersion-scope *) {
+  border-color: rgba(138, 163, 204, 0.78) !important;
+}
+
+html.light.passive .text-\[\#409CFF\]:not(.dark-immersion-scope *):not(.image-overlay-badge *):not(.image-overlay-action *) {
+  color: #1D4ED8 !important;
+}
+
+html.light.passive .vault-dropdown .bg-\[\#070D1B\]\/90,
+html.light.passive .vault-dropdown .bg-\[\#070D1B\] {
+  background-color: #C2D2EA !important;
+  border-color: #93A9CE !important;
+}
+
+/* Passive Mode Colourful Scrollbars */
+html.light.passive ::-webkit-scrollbar-track {
+  background: #B8C7DF;
+}
+
+html.light.passive ::-webkit-scrollbar-thumb {
+  background: #7C96C0;
+  border-radius: 4px;
+}
+
+html.light.passive ::-webkit-scrollbar-thumb:hover {
+  background: #4F6DB8;
+}
+
+/* ==========================================================================
+   FINAL CONTRAST SHIELD (BOTH LIGHT & PASSIVE MODES)
+   Guarantees pure crisp white text & icons on ALL solid dark/vivid buttons,
+   active tabs, badges, and dark-immersion preview containers.
+   Uses elevated specificity so it always beats :not() text conversion rules.
+   ========================================================================== */
+html.light.light.light.light :is(
+  .vault-btn-primary,
+  .bg-\[\#005CC5\],
+  .bg-\[\#003875\],
+  .bg-\[\#004BA3\],
+  .bg-\[\#0A84FF\],
+  .bg-\[\#007AFF\],
+  .bg-\[\#0071E3\],
+  .bg-\[\#0066CC\],
+  .bg-\[\#1D4ED8\],
+  .bg-\[\#2563EB\],
+  .bg-\[\#3B5BDB\],
+  .bg-\[\#4F46E5\],
+  .bg-blue-600,
+  .bg-blue-700,
+  .bg-indigo-600,
+  .bg-indigo-700,
+  .bg-purple-600,
+  .bg-purple-700,
+  .bg-violet-600,
+  .bg-cyan-600,
+  .bg-cyan-700,
+  .bg-teal-600,
+  .bg-emerald-600,
+  .bg-emerald-700,
+  .bg-amber-600,
+  .bg-orange-600,
+  .bg-rose-500,
+  .bg-rose-600,
+  .bg-rose-700,
+  .bg-red-600,
+  .bg-sky-600,
+  .bg-fuchsia-600,
+  .from-purple-600,
+  .from-indigo-600,
+  .from-blue-600,
+  .from-cyan-600,
+  .from-emerald-600,
+  .from-rose-600,
+  .from-amber-600,
+  .from-\[\#0A84FF\],
+  .from-\[\#2563EB\]
+),
+html.light.light.light.light :is(
+  .vault-btn-primary,
+  .bg-\[\#005CC5\],
+  .bg-\[\#003875\],
+  .bg-\[\#004BA3\],
+  .bg-\[\#0A84FF\],
+  .bg-\[\#007AFF\],
+  .bg-\[\#0071E3\],
+  .bg-\[\#0066CC\],
+  .bg-\[\#1D4ED8\],
+  .bg-\[\#2563EB\],
+  .bg-\[\#3B5BDB\],
+  .bg-\[\#4F46E5\],
+  .bg-blue-600,
+  .bg-blue-700,
+  .bg-indigo-600,
+  .bg-indigo-700,
+  .bg-purple-600,
+  .bg-purple-700,
+  .bg-violet-600,
+  .bg-cyan-600,
+  .bg-cyan-700,
+  .bg-teal-600,
+  .bg-emerald-600,
+  .bg-emerald-700,
+  .bg-amber-600,
+  .bg-orange-600,
+  .bg-rose-500,
+  .bg-rose-600,
+  .bg-rose-700,
+  .bg-red-600,
+  .bg-sky-600,
+  .bg-fuchsia-600,
+  .from-purple-600,
+  .from-indigo-600,
+  .from-blue-600,
+  .from-cyan-600,
+  .from-emerald-600,
+  .from-rose-600,
+  .from-amber-600,
+  .from-\[\#0A84FF\],
+  .from-\[\#2563EB\]
+) * {
+  color: #FFFFFF !important;
+}
+
+html.light.passive.passive.passive .vault-btn-active,
+html.light.passive.passive.passive .vault-btn-active * {
+  color: #FFFFFF !important;
+}
+
+/* Preserve bright text inside explicitly dark-scoped media frames & overlays */
+html.light.light.light.light .dark-immersion-scope .text-white,
+html.light.light.light.light .dark-immersion-scope.text-white {
+  color: #FFFFFF !important;
+}
+html.light.light.light.light .dark-immersion-scope .text-slate-100,
+html.light.light.light.light .dark-immersion-scope .text-slate-200 {
+  color: #E2E8F0 !important;
+}
+html.light.light.light.light .dark-immersion-scope .text-slate-300 {
+  color: #CBD5E1 !important;
+}
+html.light.light.light.light .dark-immersion-scope .text-slate-400 {
+  color: #94A3B8 !important;
+}
+html.light.light.light.light .dark-immersion-scope .text-white\/80 {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+html.light.light.light.light .dark-immersion-scope .text-white\/70 {
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+
+
+
+
+

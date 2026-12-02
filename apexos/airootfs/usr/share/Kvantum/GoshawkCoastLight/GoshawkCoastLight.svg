@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Frosted alabaster window & translucent sidebar canvas -->
+  <rect id="window-normal" x="4" y="4" width="32" height="32" fill="#ececef" fill-opacity="0.90"/>
+  <rect id="window-translucent" x="40" y="4" width="32" height="32" fill="#e6e6eb" fill-opacity="0.80"/>
+
+  <!-- Unified seamless headerbar / toolbar -->
+  <g id="toolbar-normal">
+    <rect x="76" y="4" width="32" height="32" fill="#f0f0f3" fill-opacity="0.88"/>
+    <rect x="76" y="35" width="32" height="1" fill="#1d1d1f" fill-opacity="0.09"/>
+  </g>
+
+  <!-- Rounded capsule pushbuttons -->
+  <g id="button-normal">
+    <rect x="4" y="44" width="28" height="24" rx="7" fill="#ffffff" stroke="#1d1d1f" stroke-opacity="0.14" stroke-width="1"/>
+  </g>
+  <g id="button-focused">
+    <rect x="36" y="44" width="28" height="24" rx="7" fill="#f5f5f7" stroke="#1d1d1f" stroke-opacity="0.22" stroke-width="1"/>
+  </g>
+  <g id="button-pressed">
+    <rect x="68" y="44" width="28" height="24" rx="7" fill="#007aff" stroke="#0066d6" stroke-width="1"/>
+  </g>
+  <g id="button-toggled">
+    <rect x="100" y="44" width="28" height="24" rx="7" fill="#007aff" fill-opacity="0.14" stroke="#007aff" stroke-opacity="0.45" stroke-width="1"/>
+  </g>
+
+  <!-- Subtle icon toolbar buttons -->
+  <g id="tbutton-normal">
+    <rect x="4" y="76" width="24" height="24" rx="6" fill="transparent"/>
+  </g>
+  <g id="tbutton-focused">
+    <rect x="32" y="76" width="24" height="24" rx="6" fill="#1d1d1f" fill-opacity="0.07"/>
+  </g>
+  <g id="tbutton-pressed">
+    <rect x="60" y="76" width="24" height="24" rx="6" fill="#1d1d1f" fill-opacity="0.12"/>
+  </g>
+  <g id="tbutton-toggled">
+    <rect x="88" y="76" width="24" height="24" rx="6" fill="#1d1d1f" fill-opacity="0.10"/>
+  </g>
+
+  <!-- Search / text inputs -->
+  <g id="lineedit-normal">
+    <rect x="4" y="108" width="44" height="24" rx="4" fill="#ffffff" fill-opacity="0.92" stroke="#1d1d1f" stroke-opacity="0.14" stroke-width="1"/>
+  </g>
+  <g id="lineedit-focused">
+    <rect x="52" y="108" width="44" height="24" rx="4" fill="#ffffff" stroke="#2b506e" stroke-opacity="0.55" stroke-width="1"/>
+  </g>
+
+  <!-- Subtle sidebar & itemview selection -->
+  <g id="itemview-normal">
+    <rect x="4" y="140" width="32" height="24" rx="4" fill="transparent"/>
+  </g>
+  <g id="itemview-focused">
+    <rect x="40" y="140" width="32" height="24" rx="4" fill="#1d1d1f" fill-opacity="0.06"/>
+  </g>
+  <g id="itemview-toggled">
+    <rect x="76" y="140" width="32" height="24" rx="4" fill="#2b506e" fill-opacity="0.82"/>
+  </g>
+  <g id="itemview-pressed">
+    <rect x="112" y="140" width="32" height="24" rx="4" fill="#2b506e"/>
+  </g>
+
+  <!-- Frosted floating popup menus -->
+  <g id="menu-normal">
+    <rect x="4" y="172" width="36" height="36" rx="10" fill="#f4f4f7" fill-opacity="0.92" stroke="#1d1d1f" stroke-opacity="0.14" stroke-width="1"/>
+  </g>
+  <g id="menuitem-normal">
+    <rect x="46" y="172" width="32" height="22" rx="6" fill="transparent"/>
+  </g>
+  <g id="menuitem-focused">
+    <rect x="82" y="172" width="32" height="22" rx="6" fill="#007aff"/>
+  </g>
+
+  <!-- Sleek pill overlay scrollbar -->
+  <g id="slider-normal">
+    <rect x="4" y="216" width="8" height="28" rx="4" fill="#1d1d1f" fill-opacity="0.24"/>
+  </g>
+  <g id="slider-focused">
+    <rect x="18" y="216" width="8" height="28" rx="4" fill="#1d1d1f" fill-opacity="0.42"/>
+  </g>
+</svg>

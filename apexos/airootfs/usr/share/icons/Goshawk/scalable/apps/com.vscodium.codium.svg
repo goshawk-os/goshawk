@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect x="2" y="3.5" width="60" height="59.5" rx="14" fill="#000000" opacity="0.24"/>
+  <rect x="2" y="2" width="60" height="59.5" rx="14" fill="#0F172A"/>
+  <path d="M 16 2 H 48 A 14 14 0 0 1 62 16 V 17.2 A 14 14 0 0 0 48 3.2 H 16 A 14 14 0 0 0 2 17.2 V 16 A 14 14 0 0 1 16 2 Z" fill="#ffffff" opacity="0.22"/>
+  <path d="M 44 10 L 54 15 V 49 L 44 54 L 22 36 L 13 43 L 9 39 L 17 32 L 9 25 L 13 21 L 22 28 Z" fill="#38BDF8"/>
+  <polygon points="44,10 54,15 54,49 44,54" fill="#0284C7"/>
+  <polygon points="44,21 30,32 44,43" fill="#0F172A"/>
+</svg>

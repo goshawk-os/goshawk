@@ -1,0 +1,14 @@
+[Unit]
+Description=Configure Calamares unpackfs source path for live Goshawk OS session
+ConditionPathExists=/run/archiso
+ConditionPathExists=/etc/calamares/modules/unpackfs.conf
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/goshawk-calamares-prepare
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

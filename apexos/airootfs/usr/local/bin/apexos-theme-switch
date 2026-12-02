@@ -1,0 +1,942 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Goshawk OS — Theme, Alignment & Uniform Icons Switcher
+# Usage: apexos-theme-switch [dark|light|coast-dark|coast-light|left|center|normalize-icons|status] [--reset-layout]
+
+MODE="${1:-}"
+EXTRA_FLAG="${2:-}"
+LOCAL_ICON_THEME="${HOME}/.local/share/icons/Goshawk"
+
+if [[ "${EUID}" -eq 0 ]]; then
+    echo "Run apexos-theme-switch as your normal desktop user (without sudo)." >&2
+    exit 1
+fi
+
+KWRITE=""
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+    KWRITE="kwriteconfig6"
+elif command -v kwriteconfig5 >/dev/null 2>&1; then
+    KWRITE="kwriteconfig5"
+else
+    echo "Error: kwriteconfig6 not found. This script requires KDE Plasma 6." >&2
+    exit 1
+fi
+
+apply_kwin_apexos_feel() {
+    local variant="${1:-dark}"
+    local aurorae_theme="ApexOSDark"
+    if [[ "${variant}" == "light" ]]; then
+        aurorae_theme="ApexOSLight"
+    fi
+
+    local aurorae_lib=""
+    if [[ -d "/usr/share/aurorae/themes/${aurorae_theme}" ]]; then
+        if [[ -f /usr/lib/qt6/plugins/org.kde.kdecoration3/org.kde.kwin.aurorae.so ]]; then
+            aurorae_lib="org.kde.kwin.aurorae"
+        elif [[ -f /usr/lib/qt6/plugins/org.kde.kdecoration3/org.kde.kwin.aurorae.v2.so ]]; then
+            aurorae_lib="org.kde.kwin.aurorae.v2"
+        elif [[ -f /usr/lib/qt6/plugins/org.kde.kdecoration2/org.kde.kwin.aurorae.so ]]; then
+            aurorae_lib="org.kde.kwin.aurorae"
+        else
+            local found_so
+            found_so="$(ls /usr/lib/qt6/plugins/org.kde.kdecoration*/*aurorae*.so 2>/dev/null | head -n1 || true)"
+            if [[ -n "${found_so}" ]]; then
+                aurorae_lib="$(basename "${found_so}" .so)"
+            fi
+        fi
+    fi
+
+    if [[ -n "${aurorae_lib}" ]]; then
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key library "${aurorae_lib}"
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key theme "__aurorae__svg__${aurorae_theme}"
+        # Normal tells KWin Aurorae to render the theme's exact 1px left/right/bottom hairline borders (0px when maximized)
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key BorderSize "Normal"
+    else
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key library "org.kde.breeze"
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key theme "Breeze"
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key BorderSize "None"
+    fi
+    "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnLeft ""
+    "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnRight "IAX"
+    "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key BorderSizeAuto "false"
+    "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key ShowToolTips "true"
+
+    # Ensure Breeze decoration also draws a crisp continuous 1px outline around all 4 sides whenever used
+    "${KWRITE}" --file breezerc --group Common --key OutlineIntensity "OutlineHigh"
+
+    "${KWRITE}" --file kwinrc --group Windows --key Placement "Centered"
+    "${KWRITE}" --file kwinrc --group Windows --key ElectricBorderMaximize "true"
+    "${KWRITE}" --file kwinrc --group Windows --key ElectricBorderTiling "true"
+    "${KWRITE}" --file kwinrc --group Windows --key ElectricBorderCornerRatio "0.25"
+    "${KWRITE}" --file kwinrc --group TabBox --key LayoutName "thumbnail_grid"
+    "${KWRITE}" --file kwinrc --group Plugins --key blurEnabled "true"
+    "${KWRITE}" --file kwinrc --group Plugins --key contrastEnabled "true"
+    "${KWRITE}" --file kwinrc --group Effect-blur --key BlurStrength "10"
+    "${KWRITE}" --file kwinrc --group Effect-blur --key NoiseStrength "0"
+    "${KWRITE}" --file kwinrc --group ModifierOnlyShortcuts --key Meta "org.kde.plasmashell,/PlasmaShell,org.kde.PlasmaShell,activateLauncherMenu"
+
+    "${KWRITE}" --file kdeglobals --group KDE --key AnimationDurationFactor "0.65"
+    "${KWRITE}" --file kdeglobals --group KDE --key SingleClick "false"
+    "${KWRITE}" --file kdeglobals --group Icons --key Theme "Goshawk"
+    set_gtk_icon_theme "Goshawk"
+    apply_gtk_csd_window_borders "${variant}"
+}
+
+apply_gtk_csd_window_borders() {
+    local variant="${1:-dark}"
+    python3 - "${HOME}" "${variant}" <<'PY' || true
+import pathlib, re, sys
+
+home = pathlib.Path(sys.argv[1])
+variant = sys.argv[2]
+
+if variant == "light":
+    active_bdr = "rgba(24, 26, 30, 0.26)"
+    inactive_bdr = "rgba(24, 26, 30, 0.17)"
+    active_shadow = "rgba(0, 0, 0, 0.22)"
+    inactive_shadow = "rgba(0, 0, 0, 0.12)"
+else:
+    active_bdr = "rgba(255, 255, 255, 0.24)"
+    inactive_bdr = "rgba(255, 255, 255, 0.16)"
+    active_shadow = "rgba(0, 0, 0, 0.45)"
+    inactive_shadow = "rgba(0, 0, 0, 0.26)"
+
+start_mark = "/* GOSHAWK-WINDOW-BORDER-START */"
+end_mark = "/* GOSHAWK-WINDOW-BORDER-END */"
+block_re = re.compile(re.escape(start_mark) + r".*?" + re.escape(end_mark) + r"\n?", re.S)
+
+gtk3_block = (
+    f"{start_mark}\n"
+    f"window.csd:not(.maximized):not(.fullscreen) decoration {{\n"
+    f"  box-shadow: 0 0 0 1px {active_bdr}, 0 10px 28px {active_shadow};\n"
+    f"}}\n"
+    f"window.csd:backdrop:not(.maximized):not(.fullscreen) decoration {{\n"
+    f"  box-shadow: 0 0 0 1px {inactive_bdr}, 0 6px 18px {inactive_shadow};\n"
+    f"}}\n"
+    f"{end_mark}\n"
+)
+
+gtk4_block = (
+    f"{start_mark}\n"
+    f"window.csd:not(.maximized):not(.fullscreen) {{\n"
+    f"  outline: 1px solid {active_bdr};\n"
+    f"  outline-offset: -1px;\n"
+    f"}}\n"
+    f"window.csd:backdrop:not(.maximized):not(.fullscreen) {{\n"
+    f"  outline: 1px solid {inactive_bdr};\n"
+    f"  outline-offset: -1px;\n"
+    f"}}\n"
+    f"{end_mark}\n"
+)
+
+for rel, block in ((".config/gtk-3.0/gtk.css", gtk3_block), (".config/gtk-4.0/gtk.css", gtk4_block)):
+    css_path = home / rel
+    css_path.parent.mkdir(parents=True, exist_ok=True)
+    old = css_path.read_text(encoding="utf-8", errors="ignore") if css_path.exists() else ""
+    cleaned = block_re.sub("", old).rstrip()
+    new_text = (cleaned + "\n\n" if cleaned else "") + block
+    css_path.write_text(new_text, encoding="utf-8")
+PY
+}
+
+apply_dolphin_konsole_transparency() {
+    local variant="$1"
+    local konsole_profile="ApexOSDark.profile"
+    local kvantum_theme="ApexOSDark"
+    if [[ "${variant}" == "light" ]]; then
+        konsole_profile="ApexOSLight.profile"
+        kvantum_theme="ApexOSLight"
+    fi
+
+    # Konsole native frosted-glass blur + ~56% opacity profile
+    "${KWRITE}" --file konsolerc --group "Desktop Entry" --key DefaultProfile "${konsole_profile}"
+
+    # When Kvantum + Goshawk OS frosted theme is installed, use real native KWin blur
+    # for Dolphin & System Settings (100% opaque crisp text + smooth frosted glass background)
+    if [[ -f "/usr/share/Kvantum/${kvantum_theme}/${kvantum_theme}.kvconfig" ]]; then
+        mkdir -p "${HOME}/.config/Kvantum"
+        printf '[General]\ntheme=%s\n' "${kvantum_theme}" > "${HOME}/.config/Kvantum/kvantum.kvconfig"
+        "${KWRITE}" --file kdeglobals --group KDE --key widgetStyle "kvantum"
+        remove_dolphin_konsole_transparency
+        return 0
+    fi
+
+    # Offline fallback when Kvantum is not available
+    python3 - "${HOME}/.config/kwinrulesrc" <<'PY' || true
+import configparser, pathlib, sys
+
+path = pathlib.Path(sys.argv[1])
+cfg = configparser.ConfigParser(interpolation=None)
+cfg.optionxform = str
+if path.exists():
+    try:
+        cfg.read(path, encoding="utf-8")
+    except Exception:
+        pass
+
+rule_id = "apexos-dolphin"
+if not cfg.has_section("General"):
+    cfg.add_section("General")
+
+existing = [r.strip() for r in cfg.get("General", "rules", fallback="").split(",") if r.strip()]
+if rule_id not in existing:
+    existing.append(rule_id)
+cfg.set("General", "rules", ",".join(existing))
+cfg.set("General", "count", str(len(existing)))
+
+if not cfg.has_section(rule_id):
+    cfg.add_section(rule_id)
+cfg.set(rule_id, "Description", "Goshawk OS Dolphin Transparency")
+cfg.set(rule_id, "wmclass", "dolphin")
+cfg.set(rule_id, "wmclasscomplete", "false")
+cfg.set(rule_id, "wmclassmatch", "2")
+cfg.set(rule_id, "types", "1")
+cfg.set(rule_id, "opacityactive", "93")
+cfg.set(rule_id, "opacityactiverule", "2")
+cfg.set(rule_id, "opacityinactive", "88")
+cfg.set(rule_id, "opacityinactiverule", "2")
+
+path.parent.mkdir(parents=True, exist_ok=True)
+with path.open("w", encoding="utf-8") as fh:
+    cfg.write(fh, space_around_delimiters=False)
+PY
+}
+
+remove_dolphin_konsole_transparency() {
+    python3 - "${HOME}/.config/kwinrulesrc" <<'PY' || true
+import configparser, pathlib, sys
+
+path = pathlib.Path(sys.argv[1])
+if not path.exists():
+    sys.exit(0)
+cfg = configparser.ConfigParser(interpolation=None)
+cfg.optionxform = str
+try:
+    cfg.read(path, encoding="utf-8")
+except Exception:
+    sys.exit(0)
+
+for rule_id in ("apexos-dolphin", "apexos12-dolphin"):
+    if cfg.has_section(rule_id):
+        cfg.remove_section(rule_id)
+if cfg.has_section("General"):
+    existing = [
+        r.strip()
+        for r in cfg.get("General", "rules", fallback="").split(",")
+        if r.strip() and r.strip() not in ("apexos-dolphin", "apexos12-dolphin")
+    ]
+    cfg.set("General", "rules", ",".join(existing))
+    cfg.set("General", "count", str(len(existing)))
+with path.open("w", encoding="utf-8") as fh:
+    cfg.write(fh, space_around_delimiters=False)
+PY
+}
+
+purge_icon_caches() {
+    rm -f "${HOME}/.cache/icon-cache.kcache"
+    rm -f "${HOME}"/.cache/kiconloader*
+    rm -f "${HOME}"/.cache/plasma_theme_*
+    rm -f "${HOME}"/.cache/plasma-svgelements-*
+    rm -f "${HOME}"/.cache/ksvg*
+    rm -rf "${HOME}/.cache/kwin/aurorae"
+    if [[ -d "${LOCAL_ICON_THEME}" ]] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t "${LOCAL_ICON_THEME}" >/dev/null 2>&1 || true
+    fi
+}
+
+reload_plasma_session() {
+    purge_icon_caches
+
+    local qdbus_cmd=""
+    if command -v qdbus6 >/dev/null 2>&1; then
+        qdbus_cmd="qdbus6"
+    elif command -v qdbus >/dev/null 2>&1; then
+        qdbus_cmd="qdbus"
+    fi
+
+    if [[ -n "${qdbus_cmd}" ]]; then
+        local cur_theme=""
+        if command -v kreadconfig6 >/dev/null 2>&1; then
+            cur_theme="$(kreadconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme 2>/dev/null || true)"
+        fi
+        if [[ "${cur_theme}" == __aurorae__svg__ApexOS* || "${cur_theme}" == __aurorae__svg__GoshawkCoast* ]]; then
+            local bounce_theme="__aurorae__svg__ApexOSDark"
+            if [[ "${cur_theme}" == "__aurorae__svg__ApexOSDark" ]]; then
+                bounce_theme="__aurorae__svg__ApexOSLight"
+            elif [[ "${cur_theme}" == "__aurorae__svg__GoshawkCoastDark" ]]; then
+                bounce_theme="__aurorae__svg__GoshawkCoastLight"
+            elif [[ "${cur_theme}" == "__aurorae__svg__GoshawkCoastLight" ]]; then
+                bounce_theme="__aurorae__svg__GoshawkCoastDark"
+            fi
+            "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key theme "${bounce_theme}"
+            "${qdbus_cmd}" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+            sleep 0.15
+            "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key theme "${cur_theme}"
+        fi
+        "${qdbus_cmd}" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+        "${qdbus_cmd}" org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect blur >/dev/null 2>&1 || true
+    fi
+
+    rm -rf "${HOME}/.cache/plasmashell/qmlcache" "${HOME}/.cache/qmlcache" 2>/dev/null || true
+    rm -f "${HOME}/.cache/plasma_theme_"*.kcache "${HOME}/.cache/plasma-svgelements-"* 2>/dev/null || true
+    if command -v kbuildsycoca6 >/dev/null 2>&1; then
+        kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+    fi
+
+    if pgrep -x plasmashell >/dev/null 2>&1; then
+        if command -v kquitapp6 >/dev/null 2>&1; then
+            kquitapp6 plasmashell >/dev/null 2>&1 || true
+        else
+            pkill -x plasmashell >/dev/null 2>&1 || true
+        fi
+        sleep 1
+        nohup plasmashell --replace >/dev/null 2>&1 &
+        disown || true
+    fi
+}
+
+run_icon_normalizer() {
+    if [[ -x /usr/local/bin/apexos-normalize-icons ]]; then
+        /usr/local/bin/apexos-normalize-icons || true
+    fi
+}
+
+apply_mode() {
+    local variant="$1"
+    local force_reset="${2:-}"
+    local laf_id="org.apexos.${variant}"
+    local color_scheme="ApexOSDark"
+    local wallpaper_file="/usr/share/wallpapers/ApexOSDark/contents/images/3840x2160.jpg"
+    local plasma_theme="ApexOSDark"
+    local appletsrc="${HOME}/.config/plasma-org.kde.plasma.desktop-appletsrc"
+
+    if [[ "${variant}" == "light" ]]; then
+        color_scheme="ApexOSLight"
+        wallpaper_file="/usr/share/wallpapers/ApexOSLight/contents/images/3840x2160.jpg"
+        plasma_theme="ApexOSLight"
+    fi
+
+    echo "Applying Goshawk OS (${variant})..."
+
+    local saved_launchers=""
+    saved_launchers="$(translate_launchers_for_mode "$(read_pinned_launchers)" "default")"
+
+    local has_apexos_layout="false"
+    if [[ -f "${appletsrc}" ]] \
+        && grep -q "org.apexos.startmenu" "${appletsrc}" 2>/dev/null \
+        && grep -q "org.goshawk.docktasks" "${appletsrc}" 2>/dev/null; then
+        has_apexos_layout="true"
+    fi
+
+    if command -v plasma-apply-lookandfeel >/dev/null 2>&1; then
+        if [[ "${has_apexos_layout}" == "true" && "${force_reset}" != "--reset-layout" ]]; then
+            plasma-apply-lookandfeel -a "${laf_id}" >/dev/null 2>&1 || true
+        else
+            plasma-apply-lookandfeel -a "${laf_id}" --resetLayout >/dev/null 2>&1 \
+                || plasma-apply-lookandfeel -a "${laf_id}" >/dev/null 2>&1 \
+                || true
+            if [[ -n "${saved_launchers}" && "${force_reset}" != "--reset-layout" ]] && command -v qdbus6 >/dev/null 2>&1; then
+                local esc_launchers="${saved_launchers//\'/\\\'}"
+                qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+var allPanels = panels();
+for (var i = 0; i < allPanels.length; ++i) {
+    var ids = allPanels[i].widgetIds;
+    for (var j = 0; j < ids.length; ++j) {
+        var w = allPanels[i].widgetById(ids[j]);
+        if (w && (w.type === 'org.goshawk.docktasks' || w.type === 'org.kde.plasma.icontasks')) {
+            w.currentConfigGroup = ['General'];
+            w.writeConfig('launchers', '${esc_launchers}');
+        }
+    }
+}
+" >/dev/null 2>&1 || true
+            fi
+        fi
+    fi
+
+    if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+        plasma-apply-colorscheme "${color_scheme}" >/dev/null 2>&1 || true
+    fi
+    "${KWRITE}" --file kdeglobals --group General --key ColorScheme "${color_scheme}"
+    "${KWRITE}" --file kdeglobals --group KDE --key LookAndFeelPackage "${laf_id}"
+
+    if command -v plasma-apply-desktoptheme >/dev/null 2>&1; then
+        plasma-apply-desktoptheme "${plasma_theme}" >/dev/null 2>&1 || true
+    fi
+    "${KWRITE}" --file plasmarc --group Theme --key name "${plasma_theme}"
+
+    if command -v plasma-apply-wallpaperimage >/dev/null 2>&1 && [[ -f "${wallpaper_file}" ]]; then
+        plasma-apply-wallpaperimage "${wallpaper_file}" >/dev/null 2>&1 || true
+    fi
+
+    if command -v qdbus6 >/dev/null 2>&1; then
+        qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+var allPanels = panels();
+for (var i = 0; i < allPanels.length; ++i) {
+    try { allPanels[i].opacity = 'translucent'; } catch (e) {}
+}
+" >/dev/null 2>&1 || true
+    fi
+
+    "${KWRITE}" --file ksplashrc --group KSplash --key Theme "${laf_id}"
+    "${KWRITE}" --file ksplashrc --group KSplash --key Engine "KSplashQML"
+
+    apply_kwin_apexos_feel "${variant}"
+    apply_dolphin_konsole_transparency "${variant}"
+    restore_standard_app_chrome
+    set_default_file_manager "default"
+    run_icon_normalizer
+    printf '%s\n' "${variant}" > "${HOME}/.config/apexos-layout.state" 2>/dev/null || true
+    reload_plasma_session
+
+    echo "Done! Goshawk (${variant}) is active."
+}
+
+read_pinned_launchers() {
+    local appletsrc="${HOME}/.config/plasma-org.kde.plasma.desktop-appletsrc"
+    if [[ ! -f "${appletsrc}" ]]; then
+        return 0
+    fi
+    python3 - "${appletsrc}" <<'PY' 2>/dev/null || true
+import pathlib, sys
+text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="ignore")
+for line in text.splitlines():
+    s = line.strip()
+    if s.startswith("launchers="):
+        val = s.split("=", 1)[1].strip()
+        if val:
+            print(val)
+            break
+PY
+}
+
+translate_launchers_for_mode() {
+    local raw="$1"
+    local target_mode="$2"  # coast | default
+    if [[ -z "${raw}" ]]; then
+        return 0
+    fi
+    python3 - "${raw}" "${target_mode}" <<'PY' 2>/dev/null || printf '%s\n' "${raw}"
+import sys
+items = [x.strip() for x in sys.argv[1].split(",") if x.strip()]
+mode = sys.argv[2]
+if mode == "coast":
+    mapping = {
+        "applications:org.kde.dolphin.desktop": "applications:goshawk-finder.desktop",
+        "applications:systemsettings.desktop": "applications:goshawk-settings.desktop",
+    }
+else:
+    mapping = {
+        "applications:goshawk-finder.desktop": "applications:org.kde.dolphin.desktop",
+        "applications:goshawk-settings.desktop": "applications:systemsettings.desktop",
+    }
+out = []
+for item in items:
+    mapped = mapping.get(item, item)
+    if mapped not in out:
+        out.append(mapped)
+print(",".join(out))
+PY
+}
+
+set_gtk_button_layout() {
+    local layout_val="$1"
+    python3 - "${HOME}" "${layout_val}" <<'PY' || true
+import configparser, pathlib, sys
+
+home = pathlib.Path(sys.argv[1])
+layout = sys.argv[2]
+for rel in (".config/gtk-3.0/settings.ini", ".config/gtk-4.0/settings.ini"):
+    p = home / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    cfg = configparser.ConfigParser(interpolation=None)
+    cfg.optionxform = str
+    if p.exists():
+        try:
+            cfg.read(p, encoding="utf-8")
+        except Exception:
+            pass
+    if not cfg.has_section("Settings"):
+        cfg.add_section("Settings")
+    cfg.set("Settings", "gtk-decoration-layout", layout)
+    with p.open("w", encoding="utf-8") as fh:
+        cfg.write(fh, space_around_delimiters=False)
+PY
+}
+
+set_gtk_icon_theme() {
+    local icon_theme="$1"
+    python3 - "${HOME}" "${icon_theme}" <<'PY' || true
+import configparser, pathlib, sys
+
+home = pathlib.Path(sys.argv[1])
+theme = sys.argv[2]
+for rel in (".config/gtk-3.0/settings.ini", ".config/gtk-4.0/settings.ini"):
+    p = home / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    cfg = configparser.ConfigParser(interpolation=None)
+    cfg.optionxform = str
+    if p.exists():
+        try:
+            cfg.read(p, encoding="utf-8")
+        except Exception:
+            pass
+    if not cfg.has_section("Settings"):
+        cfg.add_section("Settings")
+    cfg.set("Settings", "gtk-icon-theme-name", theme)
+    with p.open("w", encoding="utf-8") as fh:
+        cfg.write(fh, space_around_delimiters=False)
+PY
+}
+
+apply_coast_systemsettings_blur() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    python3 - <<'PY' || true
+import configparser, pathlib
+
+p = pathlib.Path.home() / ".config" / "kwinrulesrc"
+p.parent.mkdir(parents=True, exist_ok=True)
+cfg = configparser.ConfigParser(interpolation=None)
+cfg.optionxform = str
+if p.exists():
+    cfg.read(p, encoding="utf-8")
+
+rule_id = "goshawk-coast-settings"
+if not cfg.has_section("General"):
+    cfg.add_section("General")
+rules_raw = cfg.get("General", "rules", fallback="")
+rules = [r.strip() for r in rules_raw.split(",") if r.strip()]
+if rule_id not in rules:
+    rules.append(rule_id)
+cfg.set("General", "rules", ",".join(rules))
+cfg.set("General", "count", str(len(rules)))
+
+if not cfg.has_section(rule_id):
+    cfg.add_section(rule_id)
+cfg.set(rule_id, "Description", "Goshawk Coast Frosted System Settings")
+cfg.set(rule_id, "wmclass", "systemsettings")
+cfg.set(rule_id, "wmclasscomplete", "false")
+cfg.set(rule_id, "wmclassmatch", "2")
+cfg.set(rule_id, "opacityactive", "93")
+cfg.set(rule_id, "opacityactiverule", "2")
+cfg.set(rule_id, "opacityinactive", "90")
+cfg.set(rule_id, "opacityinactiverule", "2")
+
+with p.open("w", encoding="utf-8") as fh:
+    cfg.write(fh, space_around_delimiters=False)
+PY
+}
+
+remove_coast_systemsettings_blur() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    python3 - <<'PY' || true
+import configparser, pathlib
+
+p = pathlib.Path.home() / ".config" / "kwinrulesrc"
+if not p.exists():
+    exit(0)
+cfg = configparser.ConfigParser(interpolation=None)
+cfg.optionxform = str
+cfg.read(p, encoding="utf-8")
+changed = False
+if cfg.has_section("goshawk-coast-settings"):
+    cfg.remove_section("goshawk-coast-settings")
+    changed = True
+if cfg.has_section("General"):
+    rules = [r.strip() for r in cfg.get("General", "rules", fallback="").split(",") if r.strip() and r.strip() != "goshawk-coast-settings"]
+    cfg.set("General", "rules", ",".join(rules))
+    cfg.set("General", "count", str(len(rules)))
+    changed = True
+if changed:
+    with p.open("w", encoding="utf-8") as fh:
+        cfg.write(fh, space_around_delimiters=False)
+PY
+}
+
+apply_coast_dolphin_layout() {
+    local ui_dir="${HOME}/.local/share/kxmlgui5/dolphin"
+    local ui_file="${ui_dir}/dolphinui.rc"
+    local ui_bak="${ui_dir}/dolphinui.rc.goshawk-bak"
+    mkdir -p "${ui_dir}"
+    if [[ -f "${ui_file}" && ! -f "${ui_bak}" ]]; then
+        cp -f "${ui_file}" "${ui_bak}" 2>/dev/null || true
+    fi
+    cat > "${ui_file}" <<'EOF'
+<!DOCTYPE gui>
+<gui name="dolphin" version="99">
+ <ToolBar name="mainToolBar" alreadyVisited="1" noMerge="1">
+  <text context="@title:menu">Main Toolbar</text>
+  <Action name="go_back"/>
+  <Action name="go_forward"/>
+  <Spacer name="spacer_0"/>
+  <Action name="url_navigators"/>
+  <Spacer name="spacer_1"/>
+  <Action name="icons"/>
+  <Action name="details"/>
+  <Action name="edit_find"/>
+  <Action name="hamburger_menu"/>
+ </ToolBar>
+</gui>
+EOF
+    "${KWRITE}" --file dolphinrc --group MainWindow --key MenuBar "Disabled"
+    "${KWRITE}" --file dolphinrc --group MainWindow --key ToolBarsMovable "Disabled"
+    "${KWRITE}" --file dolphinrc --group MainWindow --group "Toolbar mainToolBar" --key ToolButtonStyle "IconOnly"
+    "${KWRITE}" --file dolphinrc --group MainWindow --group "Toolbar mainToolBar" --key IconSize "18"
+    "${KWRITE}" --file dolphinrc --group General --key LockPanels "true"
+    "${KWRITE}" --file dolphinrc --group General --key ShowFullPath "false"
+    "${KWRITE}" --file dolphinrc --group General --key ShowStatusBar "FullWidth"
+    "${KWRITE}" --file dolphinrc --group General --key ShowSpaceInfo "true"
+    "${KWRITE}" --file dolphinrc --group General --key ShowZoomSlider "true"
+    "${KWRITE}" --file dolphinrc --group General --key RememberOpenedTabs "true"
+    "${KWRITE}" --file dolphinrc --group PlacesPanel --key IconSize "20"
+    "${KWRITE}" --file dolphinrc --group IconsMode --key IconSize "64"
+    "${KWRITE}" --file dolphinrc --group IconsMode --key PreviewSize "64"
+}
+
+restore_standard_app_chrome() {
+    set_gtk_button_layout "icon:minimize,maximize,close"
+    remove_coast_systemsettings_blur
+    local ui_dir="${HOME}/.local/share/kxmlgui5/dolphin"
+    if [[ -f "${ui_dir}/dolphinui.rc.goshawk-bak" ]]; then
+        mv -f "${ui_dir}/dolphinui.rc.goshawk-bak" "${ui_dir}/dolphinui.rc" 2>/dev/null || true
+    elif [[ -f "${ui_dir}/dolphinui.rc" ]]; then
+        rm -f "${ui_dir}/dolphinui.rc" 2>/dev/null || true
+    fi
+    "${KWRITE}" --file dolphinrc --group MainWindow --key MenuBar "Enabled"
+    "${KWRITE}" --file dolphinrc --group MainWindow --key ToolBarsMovable "Enabled"
+    "${KWRITE}" --file dolphinrc --group General --key LockPanels "false"
+    "${KWRITE}" --file dolphinrc --group General --key ShowFullPath "true"
+}
+
+set_default_file_manager() {
+    local target_mode="$1"  # coast | default
+    local desktop_id="org.kde.dolphin.desktop"
+    local dbus_dir="${HOME}/.local/share/dbus-1/services"
+    local dbus_service="${dbus_dir}/org.freedesktop.FileManager1.service"
+
+    if [[ "${target_mode}" == "coast" && -x /usr/local/bin/goshawk-finder ]]; then
+        desktop_id="goshawk-finder.desktop"
+        if [[ -x /usr/local/bin/goshawk-filemanager1 ]]; then
+            mkdir -p "${dbus_dir}"
+            cat > "${dbus_service}" <<'EOF'
+[D-BUS Service]
+Name=org.freedesktop.FileManager1
+Exec=/usr/local/bin/goshawk-filemanager1
+EOF
+        fi
+        # Release any idle Dolphin daemon holding org.freedesktop.FileManager1
+        pkill -f 'dolphin --daemon' >/dev/null 2>&1 || true
+    else
+        rm -f "${dbus_service}" 2>/dev/null || true
+        pkill -f '/usr/local/bin/goshawk-filemanager1' >/dev/null 2>&1 || true
+    fi
+
+    if command -v xdg-mime >/dev/null 2>&1; then
+        xdg-mime default "${desktop_id}" inode/directory >/dev/null 2>&1 || true
+    fi
+
+    # Also update ~/.config/mimeapps.list directly so KDE/Qt & Chromium pick it up immediately
+    python3 - "${HOME}/.config/mimeapps.list" "${desktop_id}" <<'PY' 2>/dev/null || true
+import configparser, pathlib, sys
+
+p = pathlib.Path(sys.argv[1])
+desktop = sys.argv[2]
+p.parent.mkdir(parents=True, exist_ok=True)
+cfg = configparser.ConfigParser(interpolation=None, strict=False)
+cfg.optionxform = str
+if p.exists():
+    try:
+        cfg.read(p, encoding="utf-8")
+    except Exception:
+        pass
+if not cfg.has_section("Default Applications"):
+    cfg.add_section("Default Applications")
+cfg.set("Default Applications", "inode/directory", f"{desktop};")
+with p.open("w", encoding="utf-8") as fh:
+    cfg.write(fh, space_around_delimiters=False)
+PY
+
+    if command -v qdbus6 >/dev/null 2>&1; then
+        qdbus6 org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
+    elif command -v dbus-send >/dev/null 2>&1; then
+        dbus-send --session --dest=org.freedesktop.DBus --type=method_call /org/freedesktop/DBus org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
+    fi
+}
+
+apply_coast_mode() {
+    local variant="$1"   # dark | light
+    local force_reset="${2:-}"
+    local laf_id="org.apexos.coast-${variant}"
+    local theme_name="GoshawkCoastDark"
+    local konsole_profile="ApexOSDark.profile"
+    local wallpaper_file="/usr/share/wallpapers/GoshawkCoastDark/contents/images/3840x2160.svg"
+    local appletsrc="${HOME}/.config/plasma-org.kde.plasma.desktop-appletsrc"
+
+    if [[ "${variant}" == "light" ]]; then
+        theme_name="GoshawkCoastLight"
+        konsole_profile="ApexOSLight.profile"
+        wallpaper_file="/usr/share/wallpapers/GoshawkCoastLight/contents/images/3840x2160.svg"
+    fi
+
+    echo "Applying Goshawk Coast (${variant})..."
+
+    local saved_launchers=""
+    saved_launchers="$(translate_launchers_for_mode "$(read_pinned_launchers)" "coast")"
+
+    local has_coast_layout="false"
+    if [[ -f "${appletsrc}" ]] \
+        && grep -q "org.goshawk.coastmenu" "${appletsrc}" 2>/dev/null \
+        && grep -q "org.goshawk.launchpad" "${appletsrc}" 2>/dev/null \
+        && grep -q "org.goshawk.windowtitle" "${appletsrc}" 2>/dev/null \
+        && grep -q "org.kde.plasma.appmenu" "${appletsrc}" 2>/dev/null; then
+        has_coast_layout="true"
+    fi
+
+    if command -v plasma-apply-lookandfeel >/dev/null 2>&1; then
+        if [[ "${has_coast_layout}" == "true" && "${force_reset}" != "--reset-layout" ]]; then
+            plasma-apply-lookandfeel -a "${laf_id}" >/dev/null 2>&1 || true
+            if [[ -n "${saved_launchers}" ]] && command -v qdbus6 >/dev/null 2>&1; then
+                local esc_live="${saved_launchers//\'/\\\'}"
+                qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+var allPanels = panels();
+for (var i = 0; i < allPanels.length; ++i) {
+    var ids = allPanels[i].widgetIds;
+    for (var j = 0; j < ids.length; ++j) {
+        var w = allPanels[i].widgetById(ids[j]);
+        if (w && (w.type === 'org.goshawk.docktasks' || w.type === 'org.kde.plasma.icontasks')) {
+            w.currentConfigGroup = ['General'];
+            w.writeConfig('launchers', '${esc_live}');
+        }
+    }
+}
+" >/dev/null 2>&1 || true
+            fi
+        else
+            plasma-apply-lookandfeel -a "${laf_id}" --resetLayout >/dev/null 2>&1 \
+                || plasma-apply-lookandfeel -a "${laf_id}" >/dev/null 2>&1 \
+                || true
+            if [[ -n "${saved_launchers}" && "${force_reset}" != "--reset-layout" ]] && command -v qdbus6 >/dev/null 2>&1; then
+                local esc_launchers="${saved_launchers//\'/\\\'}"
+                qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+var allPanels = panels();
+for (var i = 0; i < allPanels.length; ++i) {
+    var ids = allPanels[i].widgetIds;
+    for (var j = 0; j < ids.length; ++j) {
+        var w = allPanels[i].widgetById(ids[j]);
+        if (w && (w.type === 'org.goshawk.docktasks' || w.type === 'org.kde.plasma.icontasks')) {
+            w.currentConfigGroup = ['General'];
+            w.writeConfig('launchers', '${esc_launchers}');
+        }
+    }
+}
+" >/dev/null 2>&1 || true
+            fi
+        fi
+    fi
+
+    if command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+        plasma-apply-colorscheme "${theme_name}" >/dev/null 2>&1 || true
+    fi
+    local coast_icon_theme="GoshawkCoast-WhiteSur-dark"
+    if [[ "${variant}" == "light" ]]; then
+        coast_icon_theme="GoshawkCoast-WhiteSur"
+    fi
+    if [[ ! -f "/usr/share/icons/${coast_icon_theme}/index.theme" ]]; then
+        if [[ "${variant}" == "light" && -f "/usr/share/icons/WhiteSur/index.theme" ]]; then
+            coast_icon_theme="WhiteSur"
+        elif [[ -f "/usr/share/icons/WhiteSur-dark/index.theme" ]]; then
+            coast_icon_theme="WhiteSur-dark"
+        else
+            coast_icon_theme="Goshawk"
+        fi
+    fi
+
+    "${KWRITE}" --file kdeglobals --group General --key ColorScheme "${theme_name}"
+    "${KWRITE}" --file kdeglobals --group General --key accentColorFromWallpaper "false"
+    "${KWRITE}" --file kdeglobals --group KDE --key LookAndFeelPackage "${laf_id}"
+    "${KWRITE}" --file kdeglobals --group KDE --key SingleClick "false"
+    "${KWRITE}" --file kdeglobals --group KDE --key AnimationDurationFactor "0.65"
+    "${KWRITE}" --file kdeglobals --group Icons --key Theme "${coast_icon_theme}"
+    set_gtk_icon_theme "${coast_icon_theme}"
+
+    if command -v plasma-apply-desktoptheme >/dev/null 2>&1; then
+        plasma-apply-desktoptheme "${theme_name}" >/dev/null 2>&1 || true
+    fi
+    "${KWRITE}" --file plasmarc --group Theme --key name "${theme_name}"
+
+    if command -v plasma-apply-wallpaperimage >/dev/null 2>&1 && [[ -f "${wallpaper_file}" ]]; then
+        plasma-apply-wallpaperimage "${wallpaper_file}" >/dev/null 2>&1 || true
+    fi
+
+    # Top global menu bar flush + centered magnifying floating glass bottom dock
+    if command -v qdbus6 >/dev/null 2>&1; then
+        qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+var allPanels = panels();
+for (var i = 0; i < allPanels.length; ++i) {
+    if (allPanels[i].location === 'bottom') {
+        allPanels[i].floating = true;
+        try { allPanels[i].alignment = 'center'; } catch (e) {}
+        try { allPanels[i].lengthMode = 'fit'; } catch (e) {}
+        try { allPanels[i].opacity = 'translucent'; } catch (e) {}
+        try { allPanels[i].height = 58; } catch (e) {}
+    } else if (allPanels[i].location === 'top') {
+        allPanels[i].floating = false;
+        try { allPanels[i].opacity = 'translucent'; } catch (e) {}
+        try { allPanels[i].height = 26; } catch (e) {}
+    }
+}
+" >/dev/null 2>&1 || true
+    fi
+
+    # Left-side circular traffic-light Aurorae decoration + centered title
+    local aurorae_lib=""
+    if [[ -d "/usr/share/aurorae/themes/${theme_name}" ]]; then
+        if [[ -f /usr/lib/qt6/plugins/org.kde.kdecoration3/org.kde.kwin.aurorae.so ]]; then
+            aurorae_lib="org.kde.kwin.aurorae"
+        elif [[ -f /usr/lib/qt6/plugins/org.kde.kdecoration3/org.kde.kwin.aurorae.v2.so ]]; then
+            aurorae_lib="org.kde.kwin.aurorae.v2"
+        elif [[ -f /usr/lib/qt6/plugins/org.kde.kdecoration2/org.kde.kwin.aurorae.so ]]; then
+            aurorae_lib="org.kde.kwin.aurorae"
+        else
+            local found_so
+            found_so="$(ls /usr/lib/qt6/plugins/org.kde.kdecoration*/*aurorae*.so 2>/dev/null | head -n1 || true)"
+            if [[ -n "${found_so}" ]]; then
+                aurorae_lib="$(basename "${found_so}" .so)"
+            fi
+        fi
+    fi
+
+    if [[ -n "${aurorae_lib}" ]]; then
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key library "${aurorae_lib}"
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key theme "__aurorae__svg__${theme_name}"
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key BorderSize "Normal"
+    else
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key library "org.kde.breeze"
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key theme "Breeze"
+        "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key BorderSize "None"
+    fi
+    "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnLeft "XIA"
+    "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnRight ""
+    "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key BorderSizeAuto "false"
+    "${KWRITE}" --file kwinrc --group org.kde.kdecoration2 --key ShowToolTips "true"
+
+    "${KWRITE}" --file kwinrc --group Plugins --key blurEnabled "true"
+    "${KWRITE}" --file kwinrc --group Plugins --key contrastEnabled "true"
+    "${KWRITE}" --file kwinrc --group Effect-blur --key BlurStrength "12"
+    "${KWRITE}" --file kwinrc --group Effect-blur --key NoiseStrength "0"
+    "${KWRITE}" --file kwinrc --group ModifierOnlyShortcuts --key Meta "org.kde.plasmashell,/PlasmaShell,org.kde.PlasmaShell,activateLauncherMenu"
+    "${KWRITE}" --file kcminputrc --group Mouse --key cursorTheme "breeze_cursors"
+    "${KWRITE}" --file kcminputrc --group Mouse --key cursorSize "24"
+
+    # Kvantum frosted translucent sidebar & unified headerbar skinning for Dolphin & System Settings
+    if [[ -f "/usr/share/Kvantum/${theme_name}/${theme_name}.kvconfig" ]]; then
+        mkdir -p "${HOME}/.config/Kvantum"
+        printf '[General]\ntheme=%s\n' "${theme_name}" > "${HOME}/.config/Kvantum/kvantum.kvconfig"
+        "${KWRITE}" --file kdeglobals --group KDE --key widgetStyle "kvantum"
+        remove_dolphin_konsole_transparency
+    fi
+
+    # Skin Dolphin (macOS Finder minimal toolbar, locked Places sidebar with real frosted glass, uncropped free-space bar)
+    apply_coast_dolphin_layout
+
+    # Skin System Settings (Sidebar view + crisp two-tone Coast palette + colorful macOS category icons, no dim whole-window opacity)
+    "${KWRITE}" --file systemsettingsrc --group Main --key ActiveView "systemsettings_sidebar_mode"
+    remove_coast_systemsettings_blur
+
+    # Konsole & GTK3/GTK4 left-side circular controls + glass borders
+    "${KWRITE}" --file konsolerc --group "Desktop Entry" --key DefaultProfile "${konsole_profile}"
+    set_gtk_button_layout "close,minimize,maximize:"
+    apply_gtk_csd_window_borders "${variant}"
+
+    if [[ "${variant}" == "dark" ]]; then
+        "${KWRITE}" --file ksplashrc --group KSplash --key Theme "org.apexos.dark"
+    else
+        "${KWRITE}" --file ksplashrc --group KSplash --key Theme "org.apexos.light"
+    fi
+    "${KWRITE}" --file ksplashrc --group KSplash --key Engine "KSplashQML"
+
+    set_default_file_manager "coast"
+    run_icon_normalizer
+    printf 'coast-%s\n' "${variant}" > "${HOME}/.config/apexos-layout.state" 2>/dev/null || true
+    reload_plasma_session
+
+    echo "Done! Goshawk Coast (${variant}) is active."
+}
+
+set_alignment() {
+    local align="$1"
+    local bool_val="false"
+    if [[ "${align}" == "left" ]]; then
+        bool_val="true"
+    fi
+    if [[ -x /usr/local/bin/apexos-align ]]; then
+        /usr/local/bin/apexos-align "${align}"
+    fi
+    if command -v qdbus6 >/dev/null 2>&1; then
+        qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+var allPanels = panels();
+for (var i = 0; i < allPanels.length; ++i) {
+    var ids = allPanels[i].widgetIds;
+    for (var j = 0; j < ids.length; ++j) {
+        var w = allPanels[i].widgetById(ids[j]);
+        if (w && w.type === 'org.apexos.startmenu') {
+            w.currentConfigGroup = ['General'];
+            w.writeConfig('alignLeft', ${bool_val});
+        }
+    }
+}
+" >/dev/null 2>&1 || true
+    fi
+    echo "Taskbar alignment set to: ${align}"
+}
+
+normalize_icons_live() {
+    echo "Normalizing pinned taskbar icons to uniform size..."
+    "${KWRITE}" --file kdeglobals --group Icons --key Theme "Goshawk"
+    run_icon_normalizer
+    reload_plasma_session
+    echo "Done! All pinned taskbar icons are now uniform size."
+}
+
+show_status() {
+    local current_laf="unknown"
+    local current_scheme="unknown"
+    if command -v kreadconfig6 >/dev/null 2>&1; then
+        current_laf="$(kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage --default unknown)"
+        current_scheme="$(kreadconfig6 --file kdeglobals --group General --key ColorScheme --default unknown)"
+    fi
+    echo "Look-and-Feel : ${current_laf}"
+    echo "Color Scheme  : ${current_scheme}"
+}
+
+case "${MODE}" in
+    dark)
+        apply_mode "dark" "${EXTRA_FLAG}"
+        ;;
+    light)
+        apply_mode "light" "${EXTRA_FLAG}"
+        ;;
+    coast-dark|macos|macos-dark)
+        apply_coast_mode "dark" "${EXTRA_FLAG}"
+        ;;
+    coast-light|macos-light)
+        apply_coast_mode "light" "${EXTRA_FLAG}"
+        ;;
+    left)
+        set_alignment "left"
+        ;;
+    center)
+        set_alignment "center"
+        ;;
+    normalize-icons)
+        normalize_icons_live
+        ;;
+    status)
+        show_status
+        ;;
+    *)
+        echo "Usage: goshawk-theme-switch {dark|light|coast-dark|coast-light|left|center|normalize-icons|status} [--reset-layout]"
+        exit 1
+        ;;
+esac

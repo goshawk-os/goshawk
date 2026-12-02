@@ -1,0 +1,8 @@
+{
+  "name": "Remix mydesktop.club",
+  "description": "Find your next perspective, shared by club members. Free community wallpapers across all categories, orientations, and resolutions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

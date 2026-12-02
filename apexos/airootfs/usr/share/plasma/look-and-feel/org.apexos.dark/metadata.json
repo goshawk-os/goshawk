@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "hello@goshawk-os.com",
+                "Name": "Goshawk OS"
+            }
+        ],
+        "Category": "Global Themes (Plasma)",
+        "Description": "Default frosted-glass dark desktop with centered or left-aligned taskbar, Goshawk App Launcher, freestanding Falcon-K wing emblem, uniform icons, and 4K Bloom Dark wallpaper.",
+        "Id": "org.apexos.dark",
+        "License": "GPL-3.0-or-later",
+        "Name": "Goshawk Dark",
+        "Version": "1.0"
+    }
+}

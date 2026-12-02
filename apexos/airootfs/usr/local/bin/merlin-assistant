@@ -1,0 +1,648 @@
+#!/usr/bin/env python3
+"""Merlin Assistant — Private OS Troubleshooter, Live-USB Rescue & Local App Builder."""
+
+from __future__ import annotations
+
+import functools
+import getpass
+import hmac
+import http.server
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import socket
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+APP_VERSION = "1.1.0"
+DEFAULT_PORT = 38461
+
+
+def resolve_base_dir() -> Path:
+    candidates = [
+        Path("/usr/local/share/merlin-assistant"),
+        Path("/usr/local/share/goshawk-assistant"),
+        Path(__file__).resolve().parent.parent,
+    ]
+    for p in candidates:
+        if (p / "backend" / "agent.py").is_file() and (p / "web" / "index.html").is_file():
+            return p
+    return candidates[-1]
+
+
+BASE_DIR = resolve_base_dir()
+BACKEND_DIR = BASE_DIR / "backend"
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from agent import GoshawkAgent  # noqa: E402
+from gemini_client import (  # noqa: E402
+    DEFAULT_MODEL,
+    GeminiAPIError,
+    fetch_live_models,
+    import_key_from_installed_drive,
+    list_available_models,
+    resolve_gemini_api_key,
+    save_api_key_locally,
+)
+from history_db import HistoryDB  # noqa: E402
+from system_tools import (  # noqa: E402
+    APPS_ROOT,
+    get_system_overview,
+    is_live_usb_environment,
+    launch_builder_app,
+    list_builder_apps,
+    list_disks_and_partitions,
+)
+
+
+def detect_kde_theme() -> str:
+    kdeglobals = Path.home() / ".config" / "kdeglobals"
+    if not kdeglobals.exists():
+        return "dark"
+    try:
+        text = kdeglobals.read_text(encoding="utf-8", errors="ignore")
+        for line in text.splitlines():
+            s = line.strip()
+            if s.lower().startswith("colorscheme="):
+                val = s.split("=", 1)[1].strip().lower()
+                if "light" in val or "bright" in val or "breezeclassic" in val or val == "breeze":
+                    return "light"
+                if "dark" in val:
+                    return "dark"
+    except OSError:
+        pass
+    return "dark"
+
+
+def find_app_browser() -> list[str] | None:
+    for bin_name in (
+        "brave",
+        "brave-browser",
+        "brave-bin",
+        "chromium",
+        "google-chrome",
+        "google-chrome-stable",
+        "vivaldi",
+        "vivaldi-stable",
+        "microsoft-edge",
+        "microsoft-edge-stable",
+    ):
+        found = shutil.which(bin_name)
+        if found:
+            return [found]
+    return None
+
+
+class LocalThreadingServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+class GoshawkAssistantHandler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".html": "text/html; charset=utf-8",
+        ".js": "application/javascript; charset=utf-8",
+        ".mjs": "application/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".webp": "image/webp",
+        ".json": "application/json; charset=utf-8",
+    }
+
+    db: HistoryDB
+    agent: GoshawkAgent
+    session_token: str
+    bound_port: int
+    last_activity: float = 0.0
+
+    def _touch(self) -> None:
+        GoshawkAssistantHandler.last_activity = time.monotonic()
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        if os.environ.get("GOSHAWK_ASSISTANT_DEBUG") == "1":
+            super().log_message(format, *args)
+
+    def _send_json(self, payload: Any, status: int = 200) -> None:
+        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(raw)
+
+    def _read_json_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length <= 0:
+            return {}
+        if length > 5 * 1024 * 1024:
+            raise ValueError("Request body too large")
+        return json.loads(self.rfile.read(length).decode("utf-8"))
+
+    def _verify_api_auth(self) -> bool:
+        """Protect local OS-executing API routes against cross-site browser requests."""
+        origin = (self.headers.get("Origin") or "").strip()
+        allowed_origin = f"http://127.0.0.1:{self.bound_port}"
+        if origin and origin != allowed_origin:
+            self._send_json({"error": "Blocked cross-origin request"}, 403)
+            return False
+        provided = (self.headers.get("X-Goshawk-Token") or "").strip()
+        if not provided or not hmac.compare_digest(provided, self.session_token):
+            self._send_json({"error": "Unauthorized local session token"}, 401)
+            return False
+        return True
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self.do_GET()
+
+    def do_GET(self) -> None:  # noqa: N802
+        self._touch()
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+
+        # Unauthenticated loopback health probe (returns non-sensitive metadata only)
+        if path == "/api/health":
+            key, source = resolve_gemini_api_key()
+            self._send_json(
+                {
+                    "ok": True,
+                    "app": "GoshawkAssistant",
+                    "version": APP_VERSION,
+                    "pid": os.getpid(),
+                    "api_key_configured": bool(key),
+                    "api_key_source": source,
+                }
+            )
+            return
+
+        if path == "/api/ping":
+            self._send_json({"ok": True})
+            return
+
+        if path.startswith("/api/"):
+            if not self._verify_api_auth():
+                return
+            try:
+                if path == "/api/status":
+                    key, source = resolve_gemini_api_key()
+                    self._send_json(
+                        {
+                            "version": APP_VERSION,
+                            "api_key_configured": bool(key),
+                            "api_key_source": source,
+                            "default_model": DEFAULT_MODEL,
+                            "overview": get_system_overview(),
+                        }
+                    )
+                    return
+                if path == "/api/models":
+                    models_list, rec_default = list_available_models()
+                    self._send_json({"models": models_list, "default_model": rec_default})
+                    return
+                if path == "/api/disks":
+                    self._send_json(list_disks_and_partitions())
+                    return
+                if path == "/api/apps":
+                    self._send_json({"apps_dir": str(APPS_ROOT), "apps": list_builder_apps()})
+                    return
+                if path == "/api/audit":
+                    self._send_json({"entries": self.db.get_recent_audit(40)})
+                    return
+                if path == "/api/sessions":
+                    self._send_json({"sessions": self.db.list_sessions()})
+                    return
+                m_sess = re.match(r"^/api/sessions/([a-zA-Z0-9_-]+)$", path)
+                if m_sess:
+                    sid = m_sess.group(1)
+                    sess = self.db.get_session(sid)
+                    if not sess:
+                        self._send_json({"error": "Session not found"}, 404)
+                        return
+                    self._send_json({"session": sess, "messages": self.db.get_messages(sid)})
+                    return
+                self._send_json({"error": "Unknown endpoint"}, 404)
+                return
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, 500)
+                return
+
+        if path == "/favicon.ico":
+            self.path = "/merlin-assistant.png"
+        super().do_GET()
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._touch()
+        path = urllib.parse.urlparse(self.path).path
+        if not path.startswith("/api/") or not self._verify_api_auth():
+            return
+        try:
+            body = self._read_json_body()
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+
+        try:
+            if path == "/api/sessions":
+                sess = self.db.create_session(
+                    mode=str(body.get("mode") or "troubleshoot"),
+                    model=str(body.get("model") or DEFAULT_MODEL),
+                    title=str(body.get("title") or "New Session"),
+                )
+                self._send_json({"session": sess}, 201)
+                return
+
+            m_msg = re.match(r"^/api/sessions/([a-zA-Z0-9_-]+)/messages$", path)
+            if m_msg:
+                sid = m_msg.group(1)
+                res = self.agent.send_user_message(
+                    session_id=sid,
+                    text=str(body.get("text") or ""),
+                    mode=str(body.get("mode") or "") or None,
+                    model=str(body.get("model") or "") or None,
+                )
+                self._send_json(res)
+                return
+
+            m_act = re.match(r"^/api/actions/([a-zA-Z0-9_-]+)/resolve$", path)
+            if m_act:
+                aid = m_act.group(1)
+                res = self.agent.resolve_pending_action(
+                    action_id=aid,
+                    approved=bool(body.get("approved", False)),
+                    take_snapshot=body.get("take_snapshot") if "take_snapshot" in body else None,
+                )
+                self._send_json(res)
+                return
+
+            if path == "/api/apps/launch":
+                res = launch_builder_app(str(body.get("name") or ""))
+                self._send_json(res, 200 if res.get("ok") else 400)
+                return
+
+            if path == "/api/apps/open-folder":
+                APPS_ROOT.mkdir(parents=True, exist_ok=True)
+                target_name = re.sub(r"[^a-zA-Z0-9._-]", "", str(body.get("name") or "").strip())
+                target_dir = (APPS_ROOT / target_name).resolve() if target_name else APPS_ROOT.resolve()
+                if not str(target_dir).startswith(str(APPS_ROOT.resolve())):
+                    target_dir = APPS_ROOT.resolve()
+                if shutil.which("dolphin"):
+                    subprocess.Popen(["dolphin", str(target_dir)], start_new_session=True)
+                else:
+                    subprocess.Popen(["xdg-open", str(target_dir)], start_new_session=True)
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/live/import-key":
+                res = import_key_from_installed_drive()
+                self._send_json(res, 200 if res.get("ok") else 404)
+                return
+
+            self._send_json({"error": "Unknown endpoint"}, 404)
+        except GeminiAPIError as exc:
+            self._send_json({"error": str(exc)}, exc.status_code)
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, 400)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 500)
+
+    def do_PATCH(self) -> None:  # noqa: N802
+        self._touch()
+        path = urllib.parse.urlparse(self.path).path
+        if not path.startswith("/api/") or not self._verify_api_auth():
+            return
+        try:
+            body = self._read_json_body()
+            m_sess = re.match(r"^/api/sessions/([a-zA-Z0-9_-]+)$", path)
+            if m_sess:
+                updated = self.db.update_session(
+                    m_sess.group(1),
+                    title=body.get("title"),
+                    mode=body.get("mode"),
+                    model=body.get("model"),
+                )
+                if not updated:
+                    self._send_json({"error": "Session not found"}, 404)
+                    return
+                self._send_json({"session": updated})
+                return
+            self._send_json({"error": "Unknown endpoint"}, 404)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 500)
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        self._touch()
+        path = urllib.parse.urlparse(self.path).path
+        if not path.startswith("/api/") or not self._verify_api_auth():
+            return
+        try:
+            m_sess = re.match(r"^/api/sessions/([a-zA-Z0-9_-]+)$", path)
+            if m_sess:
+                self.db.delete_session(m_sess.group(1))
+                self._send_json({"ok": True})
+                return
+            self._send_json({"error": "Unknown endpoint"}, 404)
+        except Exception as exc:
+            self._send_json({"error": str(exc)}, 500)
+
+
+def _probe_server(port: int) -> dict[str, Any] | None:
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/health", method="GET")
+        with urllib.request.urlopen(req, timeout=0.45) as resp:
+            if resp.status == 200:
+                data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, dict) and data.get("app") == "GoshawkAssistant":
+                    return data
+    except Exception:
+        pass
+    return None
+
+
+def _find_existing_server(data_dir: Path) -> tuple[int, dict[str, Any], str] | None:
+    state_file = data_dir / "server.json"
+    if state_file.is_file():
+        try:
+            info = json.loads(state_file.read_text(encoding="utf-8"))
+            port = int(info.get("port") or 0)
+            token = str(info.get("token") or "")
+            if port > 0:
+                health = _probe_server(port)
+                if health:
+                    return port, health, token
+        except Exception:
+            pass
+    health = _probe_server(DEFAULT_PORT)
+    if health:
+        return DEFAULT_PORT, health, ""
+    return None
+
+
+def _stop_pid(pid: int) -> None:
+    if pid <= 1 or pid == os.getpid():
+        return
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return
+    deadline = time.monotonic() + 2.5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return
+        time.sleep(0.1)
+
+
+def _bind_local_server(handler: Any) -> LocalThreadingServer:
+    for port in range(DEFAULT_PORT, DEFAULT_PORT + 20):
+        try:
+            return LocalThreadingServer(("127.0.0.1", port), handler)
+        except OSError:
+            continue
+    return LocalThreadingServer(("127.0.0.1", 0), handler)
+
+
+def _wait_for_port(port: int, timeout: float = 2.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.25):
+                return True
+        except OSError:
+            time.sleep(0.05)
+    return False
+
+
+def _profile_browser_running(profile_dir: Path) -> bool:
+    needles = {str(profile_dir)}
+    try:
+        needles.add(str(profile_dir.resolve()))
+    except OSError:
+        pass
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return False
+    my_pid = str(os.getpid())
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit() or entry.name == my_pid:
+            continue
+        try:
+            raw = (entry / "cmdline").read_bytes()
+        except OSError:
+            continue
+        if not raw:
+            continue
+        cmd = raw.decode("utf-8", errors="ignore")
+        if "crashpad" in cmd or "chrome_crashpad_handler" in cmd:
+            continue
+        if any(n in cmd for n in needles):
+            return True
+    return False
+
+
+def _build_browser_cmd(browser: list[str], url: str, profile_dir: Path) -> list[str]:
+    return [
+        *browser,
+        "--ozone-platform=x11",
+        f"--app={url}",
+        "--class=merlin-assistant",
+        "--name=merlin-assistant",
+        f"--user-data-dir={profile_dir}",
+        "--window-size=1420,900",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-sync",
+        "--disable-background-mode",
+        "--no-restore-session-state",
+        "--proxy-bypass-list=127.0.0.1;localhost",
+        "--disable-features=TranslateUI",
+    ]
+
+
+def run_cli_setup() -> int:
+    """Interactive terminal / KDE kdialog setup to store and verify GEMINI_API_KEY locally (0600)."""
+    print("Merlin Assistant — Local Gemini API Key Setup")
+    print("Your key is stored locally at ~/.config/merlin-assistant/env (mode 0600, never synced).\n")
+    key = ""
+    if sys.stdin.isatty():
+        key = getpass.getpass("Paste your Gemini API key (input hidden): ").strip()
+    elif shutil.which("kdialog"):
+        proc = subprocess.run(
+            ["kdialog", "--title", "Merlin Assistant Setup", "--password", "Enter your Gemini API key (stored locally with 0600 permissions):"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0:
+            key = proc.stdout.strip()
+    if not key:
+        print("Setup cancelled (no key entered).", file=sys.stderr)
+        return 1
+    saved_path = save_api_key_locally(key)
+    print(f"Saved securely to {saved_path} (permissions 0600).")
+    try:
+        live = fetch_live_models()
+        print(f"Verified connection to Gemini API ({len(live)} active model(s) available).")
+    except Exception as exc:
+        print(f"Warning: key was saved, but live check returned: {exc}")
+    print("You can now launch: merlin-assistant")
+    return 0
+
+
+def main() -> int:
+    if "--setup" in sys.argv[1:]:
+        return run_cli_setup()
+    if "--import-key" in sys.argv[1:]:
+        res = import_key_from_installed_drive()
+        print(res.get("message") or res.get("error") or "Done")
+        return 0 if res.get("ok") else 1
+
+    web_root = BASE_DIR / "web"
+    if not (web_root / "index.html").is_file():
+        print(f"Merlin Assistant web assets missing at {web_root}. Please run ./install.sh first.", file=sys.stderr)
+        return 1
+
+    data_dir = Path.home() / ".local" / "share" / "merlin-assistant"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(data_dir, 0o700)
+    # Seamlessly carry forward existing conversation history if upgrading from Goshawk Assistant
+    legacy_db = Path.home() / ".local" / "share" / "goshawk-assistant" / "history.db"
+    new_db = data_dir / "history.db"
+    if legacy_db.is_file() and not new_db.is_file():
+        try:
+            shutil.copy2(legacy_db, new_db)
+            os.chmod(new_db, 0o600)
+        except OSError:
+            pass
+    profile_dir = data_dir / "profile"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+
+    # On Live USB, automatically try read-only import of the user's saved API key from their installed Goshawk OS drive
+    if is_live_usb_environment():
+        cur_key, _ = resolve_gemini_api_key()
+        if not cur_key:
+            try:
+                import_key_from_installed_drive()
+            except Exception:
+                pass
+
+    theme = detect_kde_theme()
+    browser = find_app_browser()
+
+    existing = _find_existing_server(data_dir)
+    if existing:
+        existing_port, health, existing_token = existing
+        if health.get("version") == APP_VERSION and existing_token:
+            url = f"http://127.0.0.1:{existing_port}/?theme={urllib.parse.quote(theme)}#token={urllib.parse.quote(existing_token)}"
+            if browser:
+                subprocess.Popen(_build_browser_cmd(browser, url, profile_dir), start_new_session=True)
+            else:
+                subprocess.Popen(["xdg-open", url], start_new_session=True)
+            return 0
+        _stop_pid(int(health.get("pid") or 0))
+
+    db = HistoryDB(data_dir=data_dir)
+    agent = GoshawkAgent(db=db)
+    session_token = secrets.token_urlsafe(32)
+
+    handler_cls = type(
+        "BoundGoshawkAssistantHandler",
+        (GoshawkAssistantHandler,),
+        {"db": db, "agent": agent, "session_token": session_token, "bound_port": 0},
+    )
+    handler = functools.partial(handler_cls, directory=str(web_root))
+    server = _bind_local_server(handler)
+    port = server.server_address[1]
+    handler_cls.bound_port = port
+
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    _wait_for_port(port, timeout=2.0)
+
+    state_file = data_dir / "server.json"
+    try:
+        state_file.write_text(
+            json.dumps({"port": port, "pid": os.getpid(), "version": APP_VERSION, "token": session_token}),
+            encoding="utf-8",
+        )
+        os.chmod(state_file, 0o600)
+    except OSError:
+        pass
+
+    stop_event = threading.Event()
+
+    def _handle_term(_signum: int, _frame: Any) -> None:
+        stop_event.set()
+
+    signal.signal(signal.SIGTERM, _handle_term)
+
+    url = f"http://127.0.0.1:{port}/?theme={urllib.parse.quote(theme)}#token={urllib.parse.quote(session_token)}"
+
+    try:
+        if browser:
+            launch_ts = time.monotonic()
+            GoshawkAssistantHandler.last_activity = 0.0
+            proc = subprocess.Popen(_build_browser_cmd(browser, url, profile_dir))
+            while proc.poll() is None and not stop_event.is_set():
+                time.sleep(0.25)
+            if stop_event.is_set():
+                return 0
+            elapsed = time.monotonic() - launch_ts
+
+            if elapsed < 4.0 or _profile_browser_running(profile_dir):
+                grace_deadline = time.monotonic() + 20.0
+                while not stop_event.is_set():
+                    now = time.monotonic()
+                    has_heartbeat = (
+                        GoshawkAssistantHandler.last_activity > launch_ts
+                        and (now - GoshawkAssistantHandler.last_activity) < 25.0
+                    )
+                    browser_alive = _profile_browser_running(profile_dir)
+                    if not has_heartbeat and not browser_alive and now > grace_deadline:
+                        break
+                    if (
+                        GoshawkAssistantHandler.last_activity > launch_ts
+                        and not has_heartbeat
+                        and not browser_alive
+                    ):
+                        break
+                    time.sleep(1.0)
+            return proc.returncode or 0
+
+        subprocess.Popen(["xdg-open", url], start_new_session=True)
+        print(f"Merlin Assistant running at http://127.0.0.1:{port}/ (press Ctrl+C to stop)")
+        while not stop_event.is_set():
+            time.sleep(0.5)
+        return 0
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        server.shutdown()
+        server.server_close()
+        try:
+            if state_file.is_file():
+                cur = json.loads(state_file.read_text(encoding="utf-8"))
+                if cur.get("pid") == os.getpid():
+                    state_file.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

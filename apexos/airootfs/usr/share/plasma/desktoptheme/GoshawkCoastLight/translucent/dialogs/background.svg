@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 100" width="170" height="100">
+  <!-- Goshawk Coast Light — 14px Rounded Frosted Dialog Popup (strokeless filled corner paths) -->
+  <g id="topleft">
+    <path d="M 10,24 A 14,14 0 0 1 24,10 L 24,24 Z" fill="#f5f6fa" fill-opacity="0.86"/>
+    <path d="M 10,24 A 14,14 0 0 1 24,10 L 24,11 A 13,13 0 0 0 11,24 Z" fill="#ffffff" fill-opacity="0.80"/>
+  </g>
+  <g id="top">
+    <rect x="24" y="10" width="32" height="14" fill="#f5f6fa" fill-opacity="0.86"/>
+    <rect x="24" y="10" width="32" height="1" fill="#ffffff" fill-opacity="0.80"/>
+  </g>
+  <g id="topright">
+    <path d="M 56,10 A 14,14 0 0 1 70,24 L 56,24 Z" fill="#f5f6fa" fill-opacity="0.86"/>
+    <path d="M 56,10 A 14,14 0 0 1 70,24 L 69,24 A 13,13 0 0 0 56,11 Z" fill="#ffffff" fill-opacity="0.80"/>
+  </g>
+  <g id="left">
+    <rect x="10" y="24" width="14" height="32" fill="#f5f6fa" fill-opacity="0.86"/>
+    <rect x="10" y="24" width="1" height="32" fill="#1d1d1f" fill-opacity="0.10"/>
+  </g>
+  <rect id="center" x="24" y="24" width="32" height="32" fill="#f5f6fa" fill-opacity="0.86"/>
+  <g id="right">
+    <rect x="56" y="24" width="14" height="32" fill="#f5f6fa" fill-opacity="0.86"/>
+    <rect x="69" y="24" width="1" height="32" fill="#1d1d1f" fill-opacity="0.10"/>
+  </g>
+  <g id="bottomleft">
+    <path d="M 10,56 L 24,56 L 24,70 A 14,14 0 0 1 10,56 Z" fill="#f5f6fa" fill-opacity="0.86"/>
+    <path d="M 24,70 A 14,14 0 0 1 10,56 L 11,56 A 13,13 0 0 0 24,69 Z" fill="#1d1d1f" fill-opacity="0.14"/>
+  </g>
+  <g id="bottom">
+    <rect x="24" y="56" width="32" height="14" fill="#f5f6fa" fill-opacity="0.86"/>
+    <rect x="24" y="69" width="32" height="1" fill="#1d1d1f" fill-opacity="0.14"/>
+  </g>
+  <g id="bottomright">
+    <path d="M 56,56 L 70,56 A 14,14 0 0 1 56,70 Z" fill="#f5f6fa" fill-opacity="0.86"/>
+    <path d="M 70,56 A 14,14 0 0 1 56,70 L 56,69 A 13,13 0 0 0 69,56 Z" fill="#1d1d1f" fill-opacity="0.14"/>
+  </g>
+
+  <g id="mask-topleft">
+    <rect x="90" y="10" width="14" height="14" fill="none"/>
+    <path d="M 92,24 A 12,12 0 0 1 104,12 L 104,24 Z" fill="#000000"/>
+  </g>
+  <g id="mask-top">
+    <rect x="104" y="10" width="32" height="14" fill="none"/>
+    <rect x="104" y="12" width="32" height="12" fill="#000000"/>
+  </g>
+  <g id="mask-topright">
+    <rect x="136" y="10" width="14" height="14" fill="none"/>
+    <path d="M 136,12 A 12,12 0 0 1 148,24 L 136,24 Z" fill="#000000"/>
+  </g>
+  <g id="mask-left">
+    <rect x="90" y="24" width="14" height="32" fill="none"/>
+    <rect x="92" y="24" width="12" height="32" fill="#000000"/>
+  </g>
+  <rect id="mask-center" x="104" y="24" width="32" height="32" fill="#000000"/>
+  <g id="mask-right">
+    <rect x="136" y="24" width="14" height="32" fill="none"/>
+    <rect x="136" y="24" width="12" height="32" fill="#000000"/>
+  </g>
+  <g id="mask-bottomleft">
+    <rect x="90" y="56" width="14" height="14" fill="none"/>
+    <path d="M 92,56 L 104,56 L 104,68 A 12,12 0 0 1 92,56 Z" fill="#000000"/>
+  </g>
+  <g id="mask-bottom">
+    <rect x="104" y="56" width="32" height="14" fill="none"/>
+    <rect x="104" y="56" width="32" height="12" fill="#000000"/>
+  </g>
+  <g id="mask-bottomright">
+    <rect x="136" y="56" width="14" height="14" fill="none"/>
+    <path d="M 136,56 L 148,56 A 12,12 0 0 1 136,68 Z" fill="#000000"/>
+  </g>
+
+  <rect id="hint-top-margin" x="38" y="80" width="4" height="6" fill="#ff00ff"/>
+  <rect id="hint-bottom-margin" x="46" y="80" width="4" height="6" fill="#ff00ff"/>
+  <rect id="hint-left-margin" x="54" y="80" width="6" height="4" fill="#ff00ff"/>
+  <rect id="hint-right-margin" x="66" y="80" width="6" height="4" fill="#ff00ff"/>
+  <rect id="hint-stretch-borders" x="78" y="80" width="4" height="4" fill="#00ff00"/>
+</svg>

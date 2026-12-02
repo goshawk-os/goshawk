@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Goshawk OS First-Boot Setup
+Exec=/usr/local/bin/apexos-firstboot
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2

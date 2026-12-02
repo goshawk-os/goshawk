@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Kingfisher Photo and Digital Art Studio">
+  <defs>
+    <linearGradient id="kf-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1A202C"/>
+      <stop offset="55%" stop-color="#0F131B"/>
+      <stop offset="100%" stop-color="#090C12"/>
+    </linearGradient>
+    <linearGradient id="kf-border" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#64748B" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#1E293B" stop-opacity="0.3"/>
+    </linearGradient>
+    <linearGradient id="kf-layer-back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="kf-layer-mid" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="kf-layer-front" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <linearGradient id="kf-brush-handle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="50%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+    <linearGradient id="kf-brush-tip" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FB7185"/>
+      <stop offset="55%" stop-color="#E11D48"/>
+      <stop offset="100%" stop-color="#9F1239"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Sleek Studio Squircle Container -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#kf-bg)" stroke="url(#kf-border)" stroke-width="6"/>
+
+  <!-- Subtle Studio Grid Hairlines -->
+  <g stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="2">
+    <line x1="170" y1="48" x2="170" y2="464"/>
+    <line x1="342" y1="48" x2="342" y2="464"/>
+    <line x1="48" y1="170" x2="464" y2="170"/>
+    <line x1="48" y1="342" x2="464" y2="342"/>
+  </g>
+
+  <!-- Soft Vector Shadows (QtSvg & SVG Tiny compatible) -->
+  <rect x="92" y="150" width="236" height="236" rx="34" transform="rotate(-10 210 268)" fill="#000000" fill-opacity="0.32"/>
+  <rect x="142" y="124" width="236" height="236" rx="32" fill="#000000" fill-opacity="0.35"/>
+
+  <!-- Stacked Art Canvas & Pigment Layers -->
+  <rect x="86" y="138" width="236" height="236" rx="34" transform="rotate(-10 204 256)" fill="url(#kf-layer-back)"/>
+  <rect x="114" y="122" width="236" height="236" rx="34" transform="rotate(-3 232 240)" fill="url(#kf-layer-mid)"/>
+  <rect x="138" y="112" width="236" height="236" rx="32" fill="url(#kf-layer-front)"/>
+
+  <!-- Inner Artwork Composition inside the Canvas -->
+  <rect x="158" y="132" width="196" height="196" rx="18" fill="#0F172A"/>
+  <path d="M158 270 Q218 220 264 252 T354 234 L354 328 L158 328 Z" fill="#2563EB"/>
+  <path d="M158 292 Q226 254 282 280 T354 274 L354 328 L158 328 Z" fill="#0EA5E9" fill-opacity="0.78"/>
+  <circle cx="218" cy="186" r="28" fill="#F59E0B"/>
+  <circle cx="298" cy="184" r="14" fill="#F43F5E"/>
+  <circle cx="326" cy="204" r="9" fill="#38BDF8"/>
+
+  <!-- Diagonal Fine-Art Paintbrush Shadow -->
+  <path d="M402 104 C413 93 430 93 440 104 C450 115 449 132 438 143 L277 304 C265 333 235 354 192 362 C200 320 216 288 240 267 Z" fill="#000000" fill-opacity="0.32"/>
+
+  <!-- Precision Diagonal Fine-Art Paintbrush -->
+  <path d="M398 94 C409 83 426 83 436 94 C446 105 445 122 434 133 L296 271 L259 234 Z" fill="url(#kf-brush-handle)"/>
+  <path d="M296 271 L259 234 L236 257 L273 294 Z" fill="#E2E8F0"/>
+  <line x1="252" y1="241" x2="289" y2="278" stroke="#64748B" stroke-width="4"/>
+  <path d="M236 257 L273 294 C261 323 231 344 188 352 C196 310 212 278 236 257 Z" fill="url(#kf-brush-tip)"/>
+  <path d="M234 274 C222 288 212 308 206 330 C223 324 238 313 248 299" fill="none" stroke="#FFE4E6" stroke-width="5" stroke-linecap="round" stroke-opacity="0.75"/>
+
+  <!-- Bottom Artist Pigment Swatch Dots -->
+  <circle cx="152" cy="416" r="15" fill="#2563EB"/>
+  <circle cx="198" cy="416" r="15" fill="#14B8A6"/>
+  <circle cx="244" cy="416" r="15" fill="#F59E0B"/>
+  <circle cx="290" cy="416" r="15" fill="#E11D48"/>
+  <circle cx="336" cy="416" r="15" fill="#F8FAFC"/>
+</svg>
