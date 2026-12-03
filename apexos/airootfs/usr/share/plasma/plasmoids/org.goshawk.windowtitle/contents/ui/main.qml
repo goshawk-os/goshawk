@@ -37,6 +37,8 @@ PlasmoidItem {
         var lower = name.toLowerCase();
         if (lower === "settings_app.py" || lower === "goshawk-settings" || lower === "system settings") return "System Settings";
         if (lower === "mockingbird_app.py" || lower === "mockingbird") return "Mockingbird";
+        if (lower === "aegis-browser" || lower === "aegis") return "Aegis";
+        if (lower === "aegis-firewall" || lower === "aegis_firewall_app.py") return "Aegis Firewall";
         if (lower === "brave-browser" || lower === "brave") return "Brave";
         if (lower === "org.kde.konsole" || lower === "konsole") return "Konsole";
         if (lower === "org.kde.dolphin" || lower === "dolphin") return "Dolphin";

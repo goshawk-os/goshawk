@@ -199,6 +199,7 @@ CORE_PKGS=(
   curl
   tar
   gzip
+  firefox
   xdg-desktop-portal-kde
 )
 
@@ -1233,6 +1234,59 @@ export function registerGoshawkWebInstallerRoutes(
       return res.status(404).type('text/plain').send('Mockingbird package not yet generated.');
     }
   );
+
+  // 4b-5. Aegis Browser — Zero-Telemetry Hardened Firefox + uBlock Origin + Extensions Firewall
+  app.get(
+    ['/download/aegis.tar.gz', '/download/aegis'],
+    (_req: Request, res: Response) => {
+      if (rejectIfPaused(res)) return;
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      const candidates = [
+        path.resolve(appRootDir, 'public', 'aegis.tar.gz'),
+        path.resolve(appRootDir, 'dist', 'aegis.tar.gz'),
+      ];
+      for (const filePath of candidates) {
+        if (fs.existsSync(filePath)) {
+          res.setHeader('Content-Type', 'application/gzip');
+          res.setHeader('Content-Disposition', 'attachment; filename="aegis.tar.gz"');
+          return res.sendFile(filePath);
+        }
+      }
+      return res.status(404).type('text/plain').send('Aegis Browser package not yet generated.');
+    }
+  );
+
+  app.get(
+    ['/download/aegis-windows.zip', '/download/aegis-windows', '/aegis-windows.zip'],
+    (_req: Request, res: Response) => {
+      if (rejectIfPaused(res)) return;
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      const candidates = [
+        path.resolve(appRootDir, 'public', 'aegis-windows.zip'),
+        path.resolve(appRootDir, 'dist', 'aegis-windows.zip'),
+      ];
+      for (const filePath of candidates) {
+        if (fs.existsSync(filePath)) {
+          res.setHeader('Content-Type', 'application/zip');
+          res.setHeader('Content-Disposition', 'attachment; filename="Aegis-Browser-Windows.zip"');
+          return res.sendFile(filePath);
+        }
+      }
+      return res.status(404).type('text/plain').send('Aegis Windows package not yet generated.');
+    }
+  );
+
+  app.get('/api/goshawk/aegis-version', (req: Request, res: Response) => {
+    const origin = resolvePublicOrigin(req);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      version: '1.0.0',
+      downloadUrl: `${origin}/download/aegis.tar.gz`,
+      windowsDownloadUrl: `${origin}/download/aegis-windows.zip`,
+    });
+  });
 
   // 4c. 1-command live OS installer for Goshawk Coast (curl -fsSL https://goshawk-os.com/install-coast | bash)
   app.get(['/install-coast', '/install-coast.sh'], (req: Request, res: Response) => {

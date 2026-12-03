@@ -188,10 +188,18 @@ async function packBundle() {
     console.warn('  ! Could not refresh mockingbird.tar.gz:', err);
   }
 
+  try {
+    const { packAegis, packAegisWindows } = await import('./pack-aegis');
+    packAegis(rootDir);
+    await packAegisWindows(rootDir);
+  } catch (err) {
+    console.warn('  ! Could not refresh aegis archives:', err);
+  }
+
   // 6. public/ runtime files only (tarballs, maintenance.html, SEO files — static images/icons live in dist/)
   const publicPath = path.resolve(rootDir, 'public');
   if (fs.existsSync(publicPath)) {
-    const keepInPublic = new Set(['maintenance.html', 'robots.txt', 'sitemap.xml', 'llms.txt']);
+    const keepInPublic = new Set(['maintenance.html', 'robots.txt', 'sitemap.xml', 'llms.txt', 'aegis-windows.zip']);
     for (const item of fs.readdirSync(publicPath)) {
       const fullPath = path.resolve(publicPath, item);
       const stat = fs.statSync(fullPath);

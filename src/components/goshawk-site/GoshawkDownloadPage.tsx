@@ -159,6 +159,52 @@ export const GoshawkDownloadPage: React.FC<GoshawkDownloadPageProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Standalone Aegis Private Browser for Windows & Linux */}
+      <div className="rounded-2xl border border-white/[0.1] bg-[#0F141E] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img
+              src="/goshawk-preview/icons/aegis.svg"
+              alt="Aegis Browser"
+              className="w-9 h-9 object-contain shrink-0"
+            />
+            <div>
+              <h2 className="text-[18px] font-bold text-white">
+                Aegis Private Browser — Windows 10/11 &amp; Linux
+              </h2>
+              <p className="text-[13px] text-slate-400">
+                Zero telemetry · Built-in uBlock Origin · Extensions Firewall · Compact bookmarks bar · Incognito mode
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <a
+              href="/download/aegis-windows.zip"
+              download="Aegis-Browser-Windows.zip"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A84FF] hover:bg-[#2B96FF] text-white text-[13px] font-semibold transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download for Windows (.zip)</span>
+            </a>
+            <a
+              href="/download/aegis.tar.gz"
+              download="aegis.tar.gz"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/[0.14] hover:bg-white/[0.06] text-slate-200 text-[13px] font-medium transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              <span>Linux (.tar.gz)</span>
+            </a>
+          </div>
+        </div>
+        <p className="text-[12.5px] text-slate-400 leading-relaxed">
+          The Windows edition is fully portable and requires no administrator privileges — extract
+          the zip anywhere and double-click <code className="text-sky-300">Aegis.cmd</code> to browse,{' '}
+          <code className="text-sky-300">Aegis-Incognito.cmd</code> for a zero-trace window, or{' '}
+          <code className="text-sky-300">Aegis-Settings.cmd</code> for the native Windows Settings &amp;
+          Extensions Firewall app. Uses an isolated profile so your existing Firefox stays untouched.
+        </p>
+      </div>
     </div>
   );
 };

@@ -33,6 +33,7 @@ import { AppLauncherOverlay } from './goshawk-preview/AppLauncherOverlay';
 import { CoastSystemMenu } from './goshawk-preview/CoastSystemMenu';
 import { ControlCentreWindow } from './goshawk-preview/ControlCentreWindow';
 import { LaunchpadOverlay } from './goshawk-preview/LaunchpadOverlay';
+import { AegisBrowserWindow } from './goshawk-preview/AegisBrowserWindow';
 import {
   ALT_DOCK_APPS,
   APP_CATALOG,
@@ -69,6 +70,7 @@ const INITIAL_WINDOWS: Record<WinId, WinGeometry> = {
   'control-centre': { x: 56, y: 24, w: 836, h: 496, minimized: false, maximized: false, snap: null },
   condor: { x: 84, y: 30, w: 780, h: 482, minimized: false, maximized: false, snap: null },
   dolphin: { x: 120, y: 46, w: 660, h: 424, minimized: false, maximized: false, snap: null },
+  aegis: { x: 64, y: 22, w: 840, h: 500, minimized: false, maximized: false, snap: null },
   brave: { x: 92, y: 34, w: 744, h: 458, minimized: false, maximized: false, snap: null },
   steam: { x: 112, y: 40, w: 716, h: 444, minimized: false, maximized: false, snap: null },
   wps: { x: 140, y: 48, w: 670, h: 432, minimized: false, maximized: false, snap: null },
@@ -87,6 +89,7 @@ const WIN_META: Record<WinId, { title: string; icon: string }> = {
     icon: '/goshawk-preview/icons/condor.svg',
   },
   dolphin: { title: 'Dolphin — Files', icon: '/goshawk-preview/icons/dolphin.svg' },
+  aegis: { title: 'Aegis — Private Browser', icon: '/goshawk-preview/icons/aegis.svg' },
   brave: { title: 'Brave Web Browser', icon: '/goshawk-preview/icons/brave.svg' },
   steam: { title: 'Steam', icon: '/goshawk-preview/icons/steam.svg' },
   wps: { title: 'Kate — Text Editor', icon: '/goshawk-preview/icons/okular.svg' },
@@ -182,7 +185,7 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
   const [coastMenuOpen, setCoastMenuOpen] = useState(false);
   const [forceQuitOpen, setForceQuitOpen] = useState(false);
   const [forceQuitSelected, setForceQuitSelected] = useState<WinId | null>(null);
-  const [recentWins, setRecentWins] = useState<WinId[]>(['control-centre', 'dolphin', 'condor']);
+  const [recentWins, setRecentWins] = useState<WinId[]>(['aegis', 'control-centre', 'dolphin', 'condor']);
   const [launcherAnchor, setLauncherAnchor] = useState<'bottom-center' | 'bottom-left' | 'top-left'>(
     'bottom-center'
   );
@@ -190,8 +193,8 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
   const [startBtnCtx, setStartBtnCtx] = useState<{ x: number; y: number } | null>(null);
 
   // Window manager state
-  const [openWins, setOpenWins] = useState<WinId[]>(['control-centre']);
-  const [zOrder, setZOrder] = useState<WinId[]>(['control-centre']);
+  const [openWins, setOpenWins] = useState<WinId[]>(['control-centre', 'aegis']);
+  const [zOrder, setZOrder] = useState<WinId[]>(['control-centre', 'aegis']);
   const [winGeom, setWinGeom] = useState<Record<WinId, WinGeometry>>(INITIAL_WINDOWS);
   const [dragState, setDragState] = useState<{
     id: WinId;
@@ -720,8 +723,8 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
     setCustomWallpaperUrl(null);
     setCustomWallpaperTitle(null);
     setNightLightPct(0);
-    setOpenWins(['control-centre']);
-    setZOrder(['control-centre']);
+    setOpenWins(['control-centre', 'aegis']);
+    setZOrder(['control-centre', 'aegis']);
     setWinGeom(INITIAL_WINDOWS);
     setCcPage('home');
     setCcHistory([]);
@@ -1002,10 +1005,9 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
           </div>
           {!isFullscreen && (
             <p className={`text-xs sm:text-sm mt-1 ${mutedText}`}>
-              Explore the Goshawk OS desktop directly in your browser — test Condor App Store,
-              native System Settings, the Goshawk App Launcher &amp; full-screen Goshawk App Grid,
-              all 6 frosted-glass Global Themes (including Goshawk Coast Dark &amp; Light), and
-              Konsole with Fastfetch.
+              Explore the Goshawk OS desktop directly in your browser — test Aegis Private Browser
+              (live Goshawk theme sync, minimal chrome layouts, uBlock Origin &amp; Extensions Firewall),
+              Condor App Store, native System Settings, all Global Themes, and Konsole with Fastfetch.
             </p>
           )}
         </div>
@@ -1063,6 +1065,23 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
                   </button>
                 ))}
               </div>
+
+              <button
+                type="button"
+                onClick={() => focusWin('aegis')}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  isFullscreen
+                    ? 'bg-white/10 border-white/15 text-white hover:bg-white/20'
+                    : sitePillCls
+                }`}
+              >
+                <img
+                  src="/goshawk-preview/icons/aegis.svg"
+                  alt=""
+                  className="w-3.5 h-3.5 object-contain"
+                />
+                <span>Aegis</span>
+              </button>
 
               <button
                 type="button"
@@ -1796,7 +1815,27 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
               </div>
             )}
 
-            {/* 3. BRAVE WEB BROWSER */}
+            {/* 3. AEGIS PRIVATE BROWSER */}
+            {renderWindow(
+              'aegis',
+              <AegisBrowserWindow
+                simTheme={simTheme}
+                onSelectSimTheme={applySimTheme}
+                wallpaperChoices={wallpaperChoices}
+                onApplyWallpaper={(url, title) => {
+                  setCustomWallpaperUrl(url);
+                  setCustomWallpaperTitle(title);
+                  showToast(`Applied wallpaper: ${title}`);
+                }}
+                onOpenCondor={() => {
+                  setAppsSubTab('featured');
+                  focusWin('condor');
+                }}
+                onShowToast={showToast}
+              />
+            )}
+
+            {/* 3B. BRAVE WEB BROWSER */}
             {renderWindow(
               'brave',
               <div

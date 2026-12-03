@@ -4,6 +4,7 @@ export type WinId =
   | 'control-centre'
   | 'condor'
   | 'dolphin'
+  | 'aegis'
   | 'brave'
   | 'steam'
   | 'wps'
@@ -73,7 +74,7 @@ export const START_ICON_MAP: Record<StartIconStyle, { label: string; src: string
 
 export const DARK_LIGHT_TASKBAR_APPS: Array<{ id: WinId; label: string; icon: string }> = [
   { id: 'dolphin', label: 'Files (Dolphin)', icon: '/goshawk-preview/icons/dolphin.svg' },
-  { id: 'brave', label: 'Brave Browser', icon: '/goshawk-preview/icons/brave.svg' },
+  { id: 'aegis', label: 'Aegis Browser', icon: '/goshawk-preview/icons/aegis.svg' },
   { id: 'condor', label: 'Condor App Store', icon: '/goshawk-preview/icons/condor.svg' },
   { id: 'control-centre', label: 'System Settings', icon: '/goshawk-preview/icons/systemsettings.svg' },
   { id: 'steam', label: 'Steam Gaming', icon: '/goshawk-preview/icons/steam.svg' },
@@ -83,7 +84,7 @@ export const DARK_LIGHT_TASKBAR_APPS: Array<{ id: WinId; label: string; icon: st
 
 export const ALT_DOCK_APPS: Array<{ id: WinId; label: string; icon: string }> = [
   { id: 'dolphin', label: 'Files', icon: '/goshawk-preview/icons/dolphin.svg' },
-  { id: 'brave', label: 'Brave', icon: '/goshawk-preview/icons/brave.svg' },
+  { id: 'aegis', label: 'Aegis', icon: '/goshawk-preview/icons/aegis.svg' },
   { id: 'condor', label: 'Condor', icon: '/goshawk-preview/icons/condor.svg' },
   { id: 'steam', label: 'Steam', icon: '/goshawk-preview/icons/steam.svg' },
   { id: 'wps', label: 'Kate Editor', icon: '/goshawk-preview/icons/okular.svg' },

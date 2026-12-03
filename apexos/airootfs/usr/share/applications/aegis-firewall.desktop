@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Aegis Extensions Firewall
+GenericName=Browser Extension Firewall
+Comment=Control internet access for Aegis browser extensions, theme sync, and updates
+Exec=/usr/local/bin/aegis --firewall
+Icon=aegis
+Terminal=false
+Categories=Settings;Security;Network;
+StartupNotify=true
+StartupWMClass=aegis-firewall

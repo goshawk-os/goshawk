@@ -1,0 +1,116 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisableFeedbackCommands": true,
+    "DisableProfileImport": false,
+    "DontCheckDefaultBrowser": false,
+    "NoDefaultBookmarks": true,
+    "OfferToSaveLogins": false,
+    "PasswordManagerEnabled": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "AppAutoUpdate": false,
+    "DisableAppUpdate": false,
+    "EnableTrackingProtection": {
+      "Value": true,
+      "Locked": false,
+      "Category": "strict",
+      "Cryptomining": true,
+      "Fingerprinting": true,
+      "SuspectedFingerprinting": true,
+      "EmailTracking": true
+    },
+    "FirefoxHome": {
+      "Search": true,
+      "TopSites": false,
+      "SponsoredTopSites": false,
+      "Highlights": false,
+      "Pocket": false,
+      "SponsoredPocket": false,
+      "Snippets": false,
+      "Locked": false
+    },
+    "FirefoxSuggest": {
+      "WebSuggestions": false,
+      "SponsoredSuggestions": false,
+      "ImproveSuggest": false,
+      "Locked": true
+    },
+    "UserMessaging": {
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "UrlbarInterventions": false,
+      "SkipOnboarding": true,
+      "MoreFromMozilla": false
+    },
+    "SearchEngines": {
+      "Default": "DuckDuckGo",
+      "Remove": [
+        "Google",
+        "Bing",
+        "Amazon.com",
+        "Amazon.co.uk",
+        "eBay",
+        "Perplexity"
+      ],
+      "Add": [
+        {
+          "Name": "DuckDuckGo",
+          "Alias": "@ddg",
+          "Description": "Private search with zero tracking",
+          "URLTemplate": "https://duckduckgo.com/?q={searchTerms}",
+          "Method": "GET"
+        },
+        {
+          "Name": "Startpage",
+          "Alias": "@sp",
+          "Description": "Private search results without profiling",
+          "URLTemplate": "https://www.startpage.com/sp/search?query={searchTerms}",
+          "Method": "GET"
+        },
+        {
+          "Name": "Brave Search",
+          "Alias": "@br",
+          "Description": "Independent privacy-preserving search index",
+          "URLTemplate": "https://search.brave.com/search?q={searchTerms}",
+          "Method": "GET"
+        },
+        {
+          "Name": "Qwant",
+          "Alias": "@qw",
+          "Description": "European privacy-respecting search engine",
+          "URLTemplate": "https://www.qwant.com/?q={searchTerms}",
+          "Method": "GET"
+        },
+        {
+          "Name": "SearXNG",
+          "Alias": "@sx",
+          "Description": "Open-source privacy metasearch engine",
+          "URLTemplate": "https://searx.be/search?q={searchTerms}",
+          "Method": "GET"
+        },
+        {
+          "Name": "Mojeek",
+          "Alias": "@mj",
+          "Description": "Independent no-tracking crawler search",
+          "URLTemplate": "https://www.mojeek.com/search?q={searchTerms}",
+          "Method": "GET"
+        }
+      ]
+    },
+    "ExtensionSettings": {
+      "*": {
+        "installation_mode": "allowed",
+        "allowed_types": ["extension", "dictionary", "locale"]
+      },
+      "uBlock0@raymondhill.net": {
+        "installation_mode": "force_installed",
+        "install_url": "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi",
+        "default_area": "navbar",
+        "private_browsing": true
+      }
+    }
+  }
+}

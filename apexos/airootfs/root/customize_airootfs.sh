@@ -293,6 +293,7 @@ if command -v python3 >/dev/null 2>&1; then
   for pydir in \
     /usr/local/lib/vulture \
     /usr/local/lib/goshawk-settings \
+    /usr/local/lib/aegis \
     /usr/local/share/condor/backend \
     /usr/local/share/merlin-assistant/backend \
     /usr/local/share/lyrebird/backend; do

@@ -520,7 +520,7 @@ rm -f "${HOME}/.local/share/dbus-1/services/org.freedesktop.FileManager1.service
 pkill -f '/usr/local/bin/goshawk-filemanager1' >/dev/null 2>&1 || true
 command -v xdg-mime >/dev/null 2>&1 && xdg-mime default org.kde.dolphin.desktop inode/directory >/dev/null 2>&1 || true
 
-for dfile in condor.desktop vulture.desktop merlin-assistant.desktop lyrebird.desktop goshawk-settings.desktop; do
+for dfile in condor.desktop vulture.desktop merlin-assistant.desktop lyrebird.desktop goshawk-settings.desktop aegis.desktop aegis-firewall.desktop; do
   if [[ -f "${AIROOTFS}/usr/share/applications/${dfile}" ]]; then
     sudo install -Dm644 "${AIROOTFS}/usr/share/applications/${dfile}" "/usr/share/applications/${dfile}"
   fi
@@ -531,6 +531,18 @@ if [[ -d "${AIROOTFS}/usr/local/lib/goshawk-settings" ]]; then
 fi
 if [[ -f "${AIROOTFS}/usr/local/bin/goshawk-settings" ]]; then
   sudo install -Dm755 "${AIROOTFS}/usr/local/bin/goshawk-settings" /usr/local/bin/goshawk-settings
+fi
+if [[ -d "${AIROOTFS}/usr/local/lib/aegis" ]]; then
+  sudo install -d /usr/local/lib/aegis
+  sudo cp -af "${AIROOTFS}/usr/local/lib/aegis/." /usr/local/lib/aegis/
+fi
+for pbin in aegis aegis-firewall; do
+  if [[ -f "${AIROOTFS}/usr/local/bin/${pbin}" ]]; then
+    sudo install -Dm755 "${AIROOTFS}/usr/local/bin/${pbin}" "/usr/local/bin/${pbin}"
+  fi
+done
+if [[ -f "${AIROOTFS}/etc/firefox/policies/policies.json" ]]; then
+  sudo install -Dm644 "${AIROOTFS}/etc/firefox/policies/policies.json" /etc/firefox/policies/policies.json
 fi
 if [[ -f "${AIROOTFS}/usr/share/polkit-1/actions/org.goshawkos.vulture.policy" ]]; then
   sudo install -Dm644 "${AIROOTFS}/usr/share/polkit-1/actions/org.goshawkos.vulture.policy" /usr/share/polkit-1/actions/org.goshawkos.vulture.policy

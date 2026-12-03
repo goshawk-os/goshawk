@@ -187,6 +187,7 @@ lib32-gst-plugins-base-libs
 
 # --- Requested Preinstalled Applications ---
 vlc
+firefox
 # Built & bundled from AUR into [apexos-local] by build-iso.sh:
 brave-bin
 

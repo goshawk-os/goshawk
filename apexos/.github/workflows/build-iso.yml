@@ -9,7 +9,7 @@ on:
         required: false
         default: ""
       upload_to_r2:
-        description: "Upload full single ISO & SHA-256 directly to Cloudflare R2"
+        description: "Upload full single ISO, SHA-256 & WebSeed Torrent directly to Cloudflare R2"
         type: boolean
         required: false
         default: true
@@ -35,6 +35,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Locate ISO build directory
+        id: locate
+        run: |
+          if [[ -f "apexos/ci-container-build.sh" ]]; then
+            echo "dir=${{ github.workspace }}/apexos" >> "${GITHUB_OUTPUT}"
+          elif [[ -f "ci-container-build.sh" ]]; then
+            echo "dir=${{ github.workspace }}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::error::Could not find ci-container-build.sh in repository root or apexos/."
+            exit 1
+          fi
+
       - name: Free up disk space on GitHub runner
         run: |
           echo "Disk space before cleanup:"
@@ -58,18 +70,20 @@ jobs:
 
       - name: Ensure build scripts are executable
         run: |
-          chmod +x build-iso.sh ci-container-build.sh profiledef.sh
+          chmod +x "${{ steps.locate.outputs.dir }}/build-iso.sh" \
+            "${{ steps.locate.outputs.dir }}/ci-container-build.sh" \
+            "${{ steps.locate.outputs.dir }}/profiledef.sh"
 
       - name: Build bootable ISO inside Arch Linux container
         run: |
           docker run --rm --privileged \
-            -v "${{ github.workspace }}:/build" \
+            -v "${{ steps.locate.outputs.dir }}:/build" \
             -v "/dev:/dev" \
             -w /build \
             archlinux:latest \
             bash /build/ci-container-build.sh
 
-      - name: Upload full ISO & SHA-256 to Cloudflare R2
+      - name: Upload full ISO, SHA-256 & Torrent to Cloudflare R2
         id: r2_upload
         if: ${{ inputs.upload_to_r2 != false }}
         env:
@@ -88,7 +102,7 @@ jobs:
             exit 0
           fi
 
-          ISO_PATH="$(ls -1 out/*.iso iso-builder/out/*.iso 2>/dev/null | head -n 1 || true)"
+          ISO_PATH="$(ls -1 "${{ steps.locate.outputs.dir }}"/out/*.iso out/*.iso iso-builder/out/*.iso 2>/dev/null | head -n 1 || true)"
           if [[ -z "${ISO_PATH}" || ! -f "${ISO_PATH}" ]]; then
             echo "::error::Could not find built .iso file to upload to R2."
             exit 1
@@ -97,7 +111,66 @@ jobs:
           ISO_SIZE_HUMAN="$(du -h "${ISO_PATH}" | cut -f1)"
           SHA256_HASH="$(sha256sum "${ISO_PATH}" | awk '{print $1}')"
           SHA_FILE="/tmp/${R2_LIVE_FILENAME}.sha256"
+          TORRENT_FILE="/tmp/${R2_LIVE_FILENAME}.torrent"
           printf '%s  %s\n' "${SHA256_HASH}" "${R2_LIVE_FILENAME}" > "${SHA_FILE}"
+
+          PUBLIC_BASE="${CLOUDFLARE_R2_PUBLIC_BASE_URL%/}"
+          WEBSEED_URL="${PUBLIC_BASE}/${R2_LIVE_FILENAME}"
+
+          echo "Generating BitTorrent file (${TORRENT_FILE}) with WebSeed ${WEBSEED_URL}..."
+          python3 - "${ISO_PATH}" "${TORRENT_FILE}" "${R2_LIVE_FILENAME}" "${WEBSEED_URL}" <<'PY'
+          import hashlib, os, sys, time
+
+          iso_path, out_path, live_name, webseed_url = sys.argv[1:5]
+          piece_len = 2 * 1024 * 1024  # 2 MiB pieces
+
+          def bencode(v):
+              if isinstance(v, int):
+                  return f"i{v}e".encode("ascii")
+              if isinstance(v, bytes):
+                  return f"{len(v)}:".encode("ascii") + v
+              if isinstance(v, str):
+                  b = v.encode("utf-8")
+                  return f"{len(b)}:".encode("ascii") + b
+              if isinstance(v, list):
+                  return b"l" + b"".join(bencode(x) for x in v) + b"e"
+              if isinstance(v, dict):
+                  items = sorted((k.encode("utf-8") if isinstance(k, str) else k, val) for k, val in v.items())
+                  return b"d" + b"".join(bencode(k) + bencode(val) for k, val in items) + b"e"
+              raise TypeError(type(v))
+
+          pieces = bytearray()
+          with open(iso_path, "rb") as f:
+              while True:
+                  chunk = f.read(piece_len)
+                  if not chunk:
+                      break
+                  pieces.extend(hashlib.sha1(chunk).digest())
+
+          trackers = [
+              ["udp://tracker.opentrackr.org:1337/announce"],
+              ["udp://open.stealth.si:80/announce"],
+              ["udp://tracker.torrent.eu.org:451/announce"],
+              ["https://tracker.tamersunion.org:443/announce"],
+          ]
+          torrent = {
+              "announce": trackers[0][0],
+              "announce-list": trackers,
+              "comment": "Goshawk OS Official ISO — https://goshawk-os.com",
+              "created by": "Goshawk OS Release Builder",
+              "creation date": int(time.time()),
+              "url-list": webseed_url,
+              "info": {
+                  "length": os.path.getsize(iso_path),
+                  "name": live_name,
+                  "piece length": piece_len,
+                  "pieces": bytes(pieces),
+              },
+          }
+          with open(out_path, "wb") as out:
+              out.write(bencode(torrent))
+          print(f"Created {out_path} ({os.path.getsize(out_path)} bytes, {len(pieces)//20} pieces)")
+          PY
 
           if ! command -v rclone >/dev/null 2>&1; then
             echo "Installing latest rclone..."
@@ -115,7 +188,6 @@ jobs:
           KEY_ID="$(printf '%s' "${CLOUDFLARE_R2_ACCESS_KEY_ID}" | tr -d '[:space:]')"
           SECRET_KEY="$(printf '%s' "${CLOUDFLARE_R2_SECRET_ACCESS_KEY}" | tr -d '[:space:]')"
           BUCKET="$(printf '%s' "${CLOUDFLARE_R2_BUCKET:-kestrel}" | tr -d '[:space:]')"
-          PUBLIC_BASE="${CLOUDFLARE_R2_PUBLIC_BASE_URL%/}"
 
           export RCLONE_CONFIG_R2_TYPE="s3"
           export RCLONE_CONFIG_R2_PROVIDER="Cloudflare"
@@ -142,15 +214,24 @@ jobs:
             --retries 5 \
             --low-level-retries 10
 
+          echo "Uploading torrent -> r2:${BUCKET}/${R2_LIVE_FILENAME}.torrent..."
+          rclone copyto "${TORRENT_FILE}" "r2:${BUCKET}/${R2_LIVE_FILENAME}.torrent" \
+            --header-upload "Content-Type: application/x-bittorrent" \
+            --header-upload "Cache-Control: no-cache" \
+            --retries 5 \
+            --low-level-retries 10
+
           rm -f "${SHA_FILE}"
 
           echo "uploaded=true" >> "${GITHUB_OUTPUT}"
-          echo "iso_url=${PUBLIC_BASE}/${R2_LIVE_FILENAME}" >> "${GITHUB_OUTPUT}"
+          echo "iso_url=${WEBSEED_URL}" >> "${GITHUB_OUTPUT}"
+          echo "torrent_url=${WEBSEED_URL}.torrent" >> "${GITHUB_OUTPUT}"
           echo "sha256=${SHA256_HASH}" >> "${GITHUB_OUTPUT}"
 
           {
             echo "### Cloudflare R2 Upload Complete"
-            echo "- **ISO:** \`${PUBLIC_BASE}/${R2_LIVE_FILENAME}\` (${ISO_SIZE_HUMAN})"
+            echo "- **ISO:** \`${WEBSEED_URL}\` (${ISO_SIZE_HUMAN})"
+            echo "- **Torrent (WebSeed):** \`${WEBSEED_URL}.torrent\`"
             echo "- **SHA-256:** \`${SHA256_HASH}\`"
           } >> "${GITHUB_STEP_SUMMARY}"
 
@@ -158,18 +239,22 @@ jobs:
         id: package
         run: |
           mkdir -p release-assets
-          ISO_PATH=$(ls -1 out/*.iso | head -n 1)
+          ISO_PATH=$(ls -1 "${{ steps.locate.outputs.dir }}"/out/*.iso out/*.iso 2>/dev/null | head -n 1 || true)
           if [[ -z "${ISO_PATH}" || ! -f "${ISO_PATH}" ]]; then
             echo "ERROR: No .iso file found in out/"
             exit 1
           fi
 
+          ISO_DIR=$(dirname "${ISO_PATH}")
           ISO_NAME=$(basename "${ISO_PATH}")
           ISO_SIZE_BYTES=$(stat -c%s "${ISO_PATH}")
           ISO_SIZE_HUMAN=$(du -h "${ISO_PATH}" | cut -f1)
           echo "Built ${ISO_NAME} (${ISO_SIZE_HUMAN})"
 
-          (cd out && sha256sum "${ISO_NAME}" > "../release-assets/${ISO_NAME}.sha256")
+          (cd "${ISO_DIR}" && sha256sum "${ISO_NAME}" > "${{ github.workspace }}/release-assets/${ISO_NAME}.sha256")
+          if [[ -f "/tmp/${{ inputs.r2_live_filename || 'GoshawkOS-1.0-x86_64.iso' }}.torrent" ]]; then
+            cp "/tmp/${{ inputs.r2_live_filename || 'GoshawkOS-1.0-x86_64.iso' }}.torrent" "release-assets/"
+          fi
 
           # GitHub Releases enforces a 2 GB per-file cap; split at 1800 MB when needed
           MAX_SINGLE_BYTES=$((1900 * 1024 * 1024))

@@ -25,6 +25,7 @@ export const LaunchpadOverlay: React.FC<LaunchpadOverlayProps> = ({
 
   const items = [
     { id: 'dolphin', name: 'Files', icon: '/goshawk-preview/icons/dolphin.svg', run: () => onFocusWin('dolphin') },
+    { id: 'aegis', name: 'Aegis', icon: '/goshawk-preview/icons/aegis.svg', run: () => onFocusWin('aegis') },
     { id: 'brave', name: 'Brave', icon: '/goshawk-preview/icons/brave.svg', run: () => onFocusWin('brave') },
     { id: 'condor', name: 'Condor', icon: '/goshawk-preview/icons/condor.svg', run: () => onFocusWin('condor') },
     { id: 'steam', name: 'Steam', icon: '/goshawk-preview/icons/steam.svg', run: () => onFocusWin('steam') },

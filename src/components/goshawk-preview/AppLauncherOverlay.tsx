@@ -56,6 +56,13 @@ export const AppLauncherOverlay: React.FC<AppLauncherOverlayProps> = ({
       action: () => onFocusWin('dolphin'),
     },
     {
+      id: 'aegis',
+      name: 'Aegis Browser',
+      category: 'Internet',
+      icon: '/goshawk-preview/icons/aegis.svg',
+      action: () => onFocusWin('aegis'),
+    },
+    {
       id: 'brave',
       name: 'Brave Browser',
       category: 'Internet',

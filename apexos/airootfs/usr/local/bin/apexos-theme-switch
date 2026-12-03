@@ -388,6 +388,7 @@ for (var i = 0; i < allPanels.length; ++i) {
     set_default_file_manager "default"
     run_icon_normalizer
     printf '%s\n' "${variant}" > "${HOME}/.config/apexos-layout.state" 2>/dev/null || true
+    [[ -x /usr/local/bin/aegis ]] && /usr/local/bin/aegis --sync-theme >/dev/null 2>&1 || true
     reload_plasma_session
 
     echo "Done! Goshawk (${variant}) is active."
@@ -845,6 +846,7 @@ for (var i = 0; i < allPanels.length; ++i) {
     set_default_file_manager "coast"
     run_icon_normalizer
     printf 'coast-%s\n' "${variant}" > "${HOME}/.config/apexos-layout.state" 2>/dev/null || true
+    [[ -x /usr/local/bin/aegis ]] && /usr/local/bin/aegis --sync-theme >/dev/null 2>&1 || true
     reload_plasma_session
 
     echo "Done! Goshawk Coast (${variant}) is active."
