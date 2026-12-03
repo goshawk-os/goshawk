@@ -9,7 +9,7 @@ function buildInstallerScript(): string {
   return `#!/usr/bin/env bash
 set -euo pipefail
 
-# Aegis Browser — Standalone Installer & Self-Upgrader for Goshawk OS / Arch Linux
+# Aegis Browser 2.0 — Native Qt6 WebEngine Installer for Goshawk OS / Arch Linux
 SCRIPT_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
 SYSTEM_MODE=0
 UPGRADE_MODE=0
@@ -31,22 +31,20 @@ if [[ "\${SYSTEM_MODE}" -eq 1 ]]; then
     SUDO="sudo"
   fi
 
-  if [[ "\${UPGRADE_MODE}" -eq 0 ]] && ! command -v firefox >/dev/null 2>&1 && command -v pacman >/dev/null 2>&1; then
-    echo "==> Installing Firefox runtime engine for Aegis..."
-    \${SUDO} pacman -S --needed --noconfirm firefox || true
+  if [[ "\${UPGRADE_MODE}" -eq 0 ]] && command -v pacman >/dev/null 2>&1; then
+    echo "==> Ensuring Qt6 WebEngine runtime is installed..."
+    \${SUDO} pacman -S --needed --noconfirm qt6-webengine python-pyqt6-webengine || true
   fi
 
-  echo "==> Installing Aegis Browser system-wide into /usr/local..."
-  \${SUDO} install -d /usr/local/lib/aegis /usr/local/bin /usr/share/applications /usr/share/icons/hicolor/scalable/apps /etc/firefox/policies
-  \${SUDO} install -m 755 "\${SCRIPT_DIR}/lib/aegis_core.py" /usr/local/lib/aegis/aegis_core.py
-  \${SUDO} install -m 755 "\${SCRIPT_DIR}/lib/aegis_updater.py" /usr/local/lib/aegis/aegis_updater.py
-  \${SUDO} install -m 755 "\${SCRIPT_DIR}/lib/aegis_firewall_app.py" /usr/local/lib/aegis/aegis_firewall_app.py
+  echo "==> Installing Aegis Browser 2.0 (Native Qt6 WebEngine) system-wide..."
+  \${SUDO} install -d /usr/local/lib/aegis /usr/local/bin /usr/share/applications /usr/share/icons/hicolor/scalable/apps
+  \${SUDO} install -m 755 "\${SCRIPT_DIR}/lib/aegis_browser.py" /usr/local/lib/aegis/aegis_browser.py
+  \${SUDO} install -m 644 "\${SCRIPT_DIR}/icons/aegis.svg" /usr/local/lib/aegis/aegis.svg
   \${SUDO} install -m 755 "\${SCRIPT_DIR}/bin/aegis" /usr/local/bin/aegis
   \${SUDO} install -m 755 "\${SCRIPT_DIR}/bin/aegis-firewall" /usr/local/bin/aegis-firewall
   \${SUDO} install -m 644 "\${SCRIPT_DIR}/aegis.desktop" /usr/share/applications/aegis.desktop
   \${SUDO} install -m 644 "\${SCRIPT_DIR}/aegis-firewall.desktop" /usr/share/applications/aegis-firewall.desktop
   \${SUDO} install -m 644 "\${SCRIPT_DIR}/icons/aegis.svg" /usr/share/icons/hicolor/scalable/apps/aegis.svg
-  \${SUDO} install -m 644 "\${SCRIPT_DIR}/policies.json" /etc/firefox/policies/policies.json
 
   for ic_dir in /usr/share/icons/Goshawk/scalable/apps /usr/share/icons/GoshawkCoast-WhiteSur/scalable/apps /usr/share/icons/GoshawkCoast-WhiteSur-dark/scalable/apps; do
     if [[ -d "\${ic_dir}" ]]; then
@@ -55,12 +53,7 @@ if [[ "\${SYSTEM_MODE}" -eq 1 ]]; then
   done
 
   command -v update-desktop-database >/dev/null 2>&1 && \${SUDO} update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
-  if [[ -n "\${SUDO_USER:-}" ]]; then
-    su - "\${SUDO_USER}" -c '/usr/local/bin/aegis --sync-theme >/dev/null 2>&1 || true; command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true' || true
-  else
-    /usr/local/bin/aegis --sync-theme >/dev/null 2>&1 || true
-    command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
-  fi
+  command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
   echo "Done! Launch 'Aegis' from your App Launcher or run: aegis"
   exit 0
 fi
@@ -71,9 +64,8 @@ APP_DIR="\${XDG_DATA_HOME:-\$HOME/.local/share}/applications"
 ICON_DIR="\${XDG_DATA_HOME:-\$HOME/.local/share}/icons/hicolor/scalable/apps"
 
 mkdir -p "\${BIN_DIR}" "\${LIB_DIR}" "\${APP_DIR}" "\${ICON_DIR}"
-install -m 755 "\${SCRIPT_DIR}/lib/aegis_core.py" "\${LIB_DIR}/aegis_core.py"
-install -m 755 "\${SCRIPT_DIR}/lib/aegis_updater.py" "\${LIB_DIR}/aegis_updater.py"
-install -m 755 "\${SCRIPT_DIR}/lib/aegis_firewall_app.py" "\${LIB_DIR}/aegis_firewall_app.py"
+install -m 755 "\${SCRIPT_DIR}/lib/aegis_browser.py" "\${LIB_DIR}/aegis_browser.py"
+install -m 644 "\${SCRIPT_DIR}/icons/aegis.svg" "\${LIB_DIR}/aegis.svg"
 install -m 755 "\${SCRIPT_DIR}/bin/aegis" "\${BIN_DIR}/aegis"
 sed "s|/usr/local/bin/aegis|\${BIN_DIR}/aegis|g" "\${SCRIPT_DIR}/bin/aegis-firewall" > "\${BIN_DIR}/aegis-firewall"
 chmod 755 "\${BIN_DIR}/aegis-firewall"
@@ -82,14 +74,11 @@ install -m 644 "\${SCRIPT_DIR}/icons/aegis.svg" "\${ICON_DIR}/aegis.svg"
 sed "s|/usr/local/bin/aegis|\${BIN_DIR}/aegis|g" "\${SCRIPT_DIR}/aegis.desktop" > "\${APP_DIR}/aegis.desktop"
 sed "s|/usr/local/bin/aegis|\${BIN_DIR}/aegis|g" "\${SCRIPT_DIR}/aegis-firewall.desktop" > "\${APP_DIR}/aegis-firewall.desktop"
 
-"\${BIN_DIR}/aegis" --sync-theme >/dev/null 2>&1 || true
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "\${APP_DIR}" >/dev/null 2>&1 || true
 command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
 
 echo ""
-echo "Aegis Browser installed into \${BIN_DIR}/aegis!"
-echo "For system-wide Firefox policies (built-in uBlock Origin & privacy search engines), install with sudo:"
-echo "  sudo bash \${SCRIPT_DIR}/install-aegis.sh --system"
+echo "Aegis Browser 2.0 (Native Qt6 WebEngine) installed into \${BIN_DIR}/aegis!"
 `;
 }
 
@@ -103,8 +92,7 @@ export async function packAegisWindows(rootDir = process.cwd()): Promise<string>
     'Aegis.cmd',
     'Aegis-Incognito.cmd',
     'Aegis-Settings.cmd',
-    'aegis-core.ps1',
-    'aegis-settings.ps1',
+    'aegis-launch.ps1',
     'README.txt',
   ];
 
@@ -112,7 +100,6 @@ export async function packAegisWindows(rootDir = process.cwd()): Promise<string>
     const full = path.join(winSrc, name);
     if (!fs.existsSync(full)) continue;
     let content = fs.readFileSync(full, 'utf8');
-    // Normalize Windows CRLF and prepend UTF-8 BOM for .ps1 so Windows PowerShell 5.1 always parses UTF-8 cleanly
     content = content.replace(/\r?\n/g, '\r\n');
     const payload = name.endsWith('.ps1')
       ? Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(content, 'utf8')])
@@ -123,13 +110,19 @@ export async function packAegisWindows(rootDir = process.cwd()): Promise<string>
     });
   }
 
+  // Bundle the cross-platform Qt6 WebEngine runtime & portable flag + icon
+  const pyBrowserPath = path.join(airootfs, 'usr/local/lib/aegis/aegis_browser.py');
+  if (fs.existsSync(pyBrowserPath)) {
+    zip.file('Aegis-Windows/aegis_browser.py', fs.readFileSync(pyBrowserPath), {
+      compression: 'DEFLATE',
+      compressionOptions: { level: 9 },
+    });
+  }
+  zip.file('Aegis-Windows/portable.flag', Buffer.from('portable\r\n', 'utf8'));
+
   const iconPath = path.join(airootfs, 'usr/share/icons/Goshawk/scalable/apps/aegis.svg');
   if (fs.existsSync(iconPath)) {
     zip.file('Aegis-Windows/aegis.svg', fs.readFileSync(iconPath));
-  }
-  const policiesPath = path.join(airootfs, 'etc/firefox/policies/policies.json');
-  if (fs.existsSync(policiesPath)) {
-    zip.file('Aegis-Windows/policies.json', fs.readFileSync(policiesPath));
   }
 
   fs.mkdirSync(path.dirname(outZip), { recursive: true });
@@ -156,10 +149,9 @@ export function packAegis(rootDir = process.cwd()): string {
       fs.chmodSync(path.join(pkgRoot, 'bin', b), 0o755);
     }
 
-    for (const py of ['aegis_core.py', 'aegis_updater.py', 'aegis_firewall_app.py']) {
-      fs.copyFileSync(path.join(airootfs, 'usr/local/lib/aegis', py), path.join(pkgRoot, 'lib', py));
-      fs.chmodSync(path.join(pkgRoot, 'lib', py), 0o755);
-    }
+    const pySrc = path.join(airootfs, 'usr/local/lib/aegis/aegis_browser.py');
+    fs.copyFileSync(pySrc, path.join(pkgRoot, 'lib/aegis_browser.py'));
+    fs.chmodSync(path.join(pkgRoot, 'lib/aegis_browser.py'), 0o755);
 
     fs.copyFileSync(
       path.join(airootfs, 'usr/share/applications/aegis.desktop'),
@@ -172,10 +164,6 @@ export function packAegis(rootDir = process.cwd()): string {
     fs.copyFileSync(
       path.join(airootfs, 'usr/share/icons/Goshawk/scalable/apps/aegis.svg'),
       path.join(pkgRoot, 'icons/aegis.svg')
-    );
-    fs.copyFileSync(
-      path.join(airootfs, 'etc/firefox/policies/policies.json'),
-      path.join(pkgRoot, 'policies.json')
     );
 
     const instPath = path.join(pkgRoot, 'install-aegis.sh');

@@ -1,9 +1,9 @@
 [Desktop Entry]
-Version=1.0
+Version=2.0
 Type=Application
 Name=Aegis
 GenericName=Private Web Browser
-Comment=Zero-telemetry, ultra-fast Firefox-based browser with uBlock Origin and Extensions Firewall
+Comment=Zero-telemetry native Qt6 WebEngine browser with built-in uBlock filter shield and Add-on Firewall
 Exec=/usr/local/bin/aegis %u
 Icon=aegis
 Terminal=false
@@ -11,15 +11,15 @@ Categories=Network;WebBrowser;
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/about;
 StartupNotify=true
 StartupWMClass=aegis-browser
-Actions=NewPrivateWindow;ExtensionsFirewall;CheckUpdates;
+Actions=NewIncognitoWindow;AegisSettings;CheckUpdates;
 
-[Desktop Action NewPrivateWindow]
-Name=New Private Window
-Exec=/usr/local/bin/aegis --private
+[Desktop Action NewIncognitoWindow]
+Name=New Incognito Window
+Exec=/usr/local/bin/aegis --incognito
 
-[Desktop Action ExtensionsFirewall]
-Name=Extensions Firewall & Privacy
-Exec=/usr/local/bin/aegis --firewall
+[Desktop Action AegisSettings]
+Name=Aegis Settings & Firewall
+Exec=/usr/local/bin/aegis --settings
 
 [Desktop Action CheckUpdates]
 Name=Check for Aegis Updates

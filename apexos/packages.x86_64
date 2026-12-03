@@ -187,7 +187,8 @@ lib32-gst-plugins-base-libs
 
 # --- Requested Preinstalled Applications ---
 vlc
-firefox
+qt6-webengine
+python-pyqt6-webengine
 # Built & bundled from AUR into [apexos-local] by build-iso.sh:
 brave-bin
 

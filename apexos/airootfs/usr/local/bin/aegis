@@ -1,77 +1,28 @@
 #!/usr/bin/env bash
-# Aegis Browser — Zero-Telemetry, Privacy-Hardened, Fast Firefox Browser for Goshawk OS
-set -u
+set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ -f "${SCRIPT_DIR}/../lib/aegis/aegis_core.py" ]]; then
-  AEGIS_LIB="${SCRIPT_DIR}/../lib/aegis"
-elif [[ -f "/usr/local/lib/aegis/aegis_core.py" ]]; then
-  AEGIS_LIB="/usr/local/lib/aegis"
-else
-  AEGIS_LIB="${HOME}/.local/lib/aegis"
+# Aegis Browser 2.0 — Native Qt6 WebEngine Launcher (Zero Firefox)
+# Prefers compiled C++20 binary (/usr/local/bin/aegis-browser) when installed,
+# falling back seamlessly to the native PyQt6 WebEngine runtime.
+
+if [[ "${1:-}" == "--sync-theme" ]]; then
+  # Native Qt6 Aegis reads ~/.config/kdeglobals live on every launch.
+  exit 0
 fi
 
-case "${1:-}" in
-  --firewall|--settings)
-    shift
-    exec python3 -B "${AEGIS_LIB}/aegis_firewall_app.py" "$@"
-    ;;
-  --update)
-    shift
-    exec python3 -B "${AEGIS_LIB}/aegis_updater.py" --apply "$@"
-    ;;
-  --check-update)
-    shift
-    exec python3 -B "${AEGIS_LIB}/aegis_updater.py" --check "$@"
-    ;;
-  --sync-theme)
-    shift
-    exec python3 -B "${AEGIS_LIB}/aegis_core.py" --sync-theme "$@"
-    ;;
-  --status)
-    shift
-    exec python3 -B "${AEGIS_LIB}/aegis_core.py" --status "$@"
-    ;;
-esac
-
-if ! command -v firefox >/dev/null 2>&1; then
-  MSG="Aegis requires the Firefox engine package (firefox).
-
-Install it now with:
-  sudo pacman -S --needed firefox"
-  if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v kdialog >/dev/null 2>&1; then
-    kdialog --title "Aegis Browser" --error "${MSG}" >/dev/null 2>&1 || true
-  else
-    echo "${MSG}" >&2
-  fi
-  exit 1
+if [[ "${1:-}" == "--update" ]]; then
+  exec python3 /usr/local/lib/aegis/aegis_browser.py --settings
 fi
 
-# Fast pre-flight: sync Goshawk theme CSS, hardened user.js & Extensions Firewall rules
-python3 -B "${AEGIS_LIB}/aegis_core.py" --prepare >/dev/null 2>&1 || true
-
-# Non-blocking background self-update check (throttled to once every 24h)
-nohup python3 -B "${AEGIS_LIB}/aegis_updater.py" --background >/dev/null 2>&1 &
-disown 2>/dev/null || true
-
-PROFILE_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/aegis/profile"
-mkdir -p "${PROFILE_DIR}"
-
-export MOZ_ENABLE_WAYLAND="${MOZ_ENABLE_WAYLAND:-1}"
-export MOZ_USE_XINPUT2="${MOZ_USE_XINPUT2:-1}"
-export MOZ_DBUS_REMOTE="${MOZ_DBUS_REMOTE:-1}"
-export MOZ_CRASHREPORTER_DISABLE=1
-export MOZ_DISABLE_CONTENT_SANDBOX=0
-
-EXTRA_ARGS=()
-if [[ "${1:-}" == "--private" ]]; then
-  shift
-  EXTRA_ARGS+=("--private-window")
+if [[ -x "/usr/local/bin/aegis-browser" ]]; then
+  exec /usr/local/bin/aegis-browser "$@"
 fi
 
-exec firefox \
-  --profile "${PROFILE_DIR}" \
-  --class "aegis-browser" \
-  --name "aegis" \
-  "${EXTRA_ARGS[@]}" \
-  "$@"
+if [[ -f "/usr/local/lib/aegis/aegis_browser.py" ]]; then
+  exec python3 /usr/local/lib/aegis/aegis_browser.py "$@"
+elif [[ -f "${HOME}/.local/lib/aegis/aegis_browser.py" ]]; then
+  exec python3 "${HOME}/.local/lib/aegis/aegis_browser.py" "$@"
+fi
+
+echo "Aegis Browser runtime not found. Install qt6-webengine & python-pyqt6-webengine." >&2
+exit 1

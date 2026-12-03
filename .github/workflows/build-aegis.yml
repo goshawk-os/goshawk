@@ -1,0 +1,195 @@
+name: Build Aegis Browser (Native Qt6 WebEngine)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: "Release version tag (leave blank for auto v2.0.0-<run>)"
+        type: string
+        required: false
+        default: ""
+      upload_to_r2:
+        description: "Upload compiled Windows & Linux binaries + latest.json to Cloudflare R2"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x64 (Aegis.exe)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Qt 6 + Qt WebEngine (Windows MSVC)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.1"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2022_64"
+          modules: "qtwebengine qtwebchannel qtpositioning"
+          install-deps: "nosudo"
+
+      - name: Configure & Build Native Aegis.exe
+        shell: pwsh
+        run: |
+          cmake -S aegis-browser -B build-win -G "Ninja" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-win --config Release --parallel
+
+      - name: Deploy Qt WebEngine runtime & package portable zip
+        shell: pwsh
+        run: |
+          $stage = "$PWD\stage\Aegis-Windows"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "build-win\Aegis.exe" "$stage\Aegis.exe"
+          Copy-Item "aegis-browser\resources\aegis.svg" "$stage\aegis.svg"
+          New-Item -ItemType File -Force -Path "$stage\portable.flag" | Out-Null
+
+          windeployqt --release --no-translations --dir "$stage" "$stage\Aegis.exe"
+
+          # Create convenient shortcuts / command launchers alongside native Aegis.exe
+          Set-Content -Path "$stage\Aegis-Incognito.cmd" -Value "@echo off`r`nstart `"`" `"%~dp0Aegis.exe`" --incognito %*"
+          Set-Content -Path "$stage\Aegis-Settings.cmd" -Value "@echo off`r`nstart `"`" `"%~dp0Aegis.exe`" --settings"
+
+          New-Item -ItemType Directory -Force -Path "$PWD\dist-aegis" | Out-Null
+          Compress-Archive -Path "$stage" -DestinationPath "$PWD\dist-aegis\AegisBrowser-Windows-x64.zip" -Force
+          Get-FileHash "$PWD\dist-aegis\AegisBrowser-Windows-x64.zip" -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLower())  AegisBrowser-Windows-x64.zip" | Set-Content "$PWD\dist-aegis\AegisBrowser-Windows-x64.zip.sha256"
+          }
+          Get-ChildItem "$PWD\dist-aegis"
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-windows
+          path: dist-aegis/AegisBrowser-Windows-x64.zip*
+
+  build-linux:
+    name: Build Linux x64 (Native Qt6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt6 WebEngine build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ pkg-config \
+            qt6-base-dev qt6-webengine-dev qt6-webchannel-dev libqt6svg6-dev
+
+      - name: Configure & Build Native aegis-browser
+        run: |
+          cmake -S aegis-browser -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-linux --parallel
+          strip build-linux/aegis-browser
+
+      - name: Package Linux tarball
+        run: |
+          mkdir -p stage-linux/aegis-browser dist-aegis
+          install -m 755 build-linux/aegis-browser stage-linux/aegis-browser/aegis-browser
+          install -m 644 aegis-browser/resources/aegis.svg stage-linux/aegis-browser/aegis.svg
+          tar -czf dist-aegis/AegisBrowser-Linux-x64.tar.gz -C stage-linux aegis-browser
+          (cd dist-aegis && sha256sum AegisBrowser-Linux-x64.tar.gz > AegisBrowser-Linux-x64.tar.gz.sha256)
+          ls -lh dist-aegis/
+
+      - name: Upload Linux build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-linux
+          path: dist-aegis/AegisBrowser-Linux-x64.tar.gz*
+
+  publish:
+    name: Publish GitHub Release & Cloudflare R2
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-aegis
+          merge-multiple: true
+
+      - name: Determine version & generate latest.json
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.version_tag }}
+          PUBLIC_BASE: ${{ vars.CLOUDFLARE_R2_PUBLIC_BASE_URL || 'https://downloads.goshawk-os.com' }}
+        run: |
+          TAG="${INPUT_TAG}"
+          if [[ -z "${TAG}" ]]; then
+            TAG="Aegis-v2.0.${{ github.run_number }}"
+          fi
+          VER="${TAG#Aegis-v}"
+          BASE="${PUBLIC_BASE%/}"
+          cat > release-aegis/latest.json <<EOF
+          {
+            "version": "${VER}",
+            "tag": "${TAG}",
+            "windowsUrl": "${BASE}/aegis/AegisBrowser-Windows-x64.zip",
+            "linuxUrl": "${BASE}/aegis/AegisBrowser-Linux-x64.tar.gz",
+            "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          }
+          EOF
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "version=${VER}" >> "${GITHUB_OUTPUT}"
+          ls -lh release-aegis/
+
+      - name: Upload binaries & latest.json to Cloudflare R2
+        if: ${{ inputs.upload_to_r2 != false && env.CLOUDFLARE_R2_ACCOUNT_ID != '' }}
+        env:
+          CLOUDFLARE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_R2_ACCOUNT_ID }}
+          CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
+          CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
+          CLOUDFLARE_R2_BUCKET: ${{ vars.CLOUDFLARE_R2_BUCKET || secrets.CLOUDFLARE_R2_BUCKET || 'kestrel' }}
+          CLOUDFLARE_R2_PUBLIC_BASE_URL: ${{ vars.CLOUDFLARE_R2_PUBLIC_BASE_URL || 'https://downloads.goshawk-os.com' }}
+        run: |
+          set -euo pipefail
+          if ! command -v rclone >/dev/null 2>&1; then
+            curl -fsSL "https://downloads.rclone.org/rclone-current-linux-amd64.zip" -o /tmp/rclone.zip
+            unzip -q /tmp/rclone.zip -d /tmp/rclone-pkg
+            sudo install -m 755 /tmp/rclone-pkg/rclone-*-linux-amd64/rclone /usr/local/bin/rclone
+            rm -rf /tmp/rclone.zip /tmp/rclone-pkg
+          fi
+          ACC_ID="$(printf '%s' "${CLOUDFLARE_R2_ACCOUNT_ID}" | tr -d '[:space:]')"
+          ACC_ID="${ACC_ID#https://}"; ACC_ID="${ACC_ID#http://}"
+          ACC_ID="${ACC_ID%%.r2.cloudflarestorage.com*}"; ACC_ID="${ACC_ID%%/*}"
+          BUCKET="$(printf '%s' "${CLOUDFLARE_R2_BUCKET:-kestrel}" | tr -d '[:space:]')"
+
+          export RCLONE_CONFIG_R2_TYPE="s3"
+          export RCLONE_CONFIG_R2_PROVIDER="Cloudflare"
+          export RCLONE_CONFIG_R2_REGION="auto"
+          export RCLONE_CONFIG_R2_FORCE_PATH_STYLE="true"
+          export RCLONE_CONFIG_R2_ACCESS_KEY_ID="$(printf '%s' "${CLOUDFLARE_R2_ACCESS_KEY_ID}" | tr -d '[:space:]')"
+          export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$(printf '%s' "${CLOUDFLARE_R2_SECRET_ACCESS_KEY}" | tr -d '[:space:]')"
+          export RCLONE_CONFIG_R2_ENDPOINT="https://${ACC_ID}.r2.cloudflarestorage.com"
+          export RCLONE_CONFIG_R2_NO_CHECK_BUCKET="true"
+
+          for f in AegisBrowser-Windows-x64.zip AegisBrowser-Windows-x64.zip.sha256 AegisBrowser-Linux-x64.tar.gz AegisBrowser-Linux-x64.tar.gz.sha256 latest.json; do
+            rclone copyto "release-aegis/${f}" "r2:${BUCKET}/aegis/${f}" \
+              --header-upload "Cache-Control: no-cache" --retries 5
+          done
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "Aegis Browser ${{ steps.meta.outputs.version }} (Native Qt6 WebEngine)"
+          files: release-aegis/*
+          body: |
+            ## Aegis Private Browser ${{ steps.meta.outputs.version }}
+            100% custom native **Qt6 + Chromium Blink/V8 WebEngine** browser built for Goshawk OS & Windows — zero Firefox, zero Google telemetry.
+
+            - **Windows 10/11 Portable (`AegisBrowser-Windows-x64.zip`):** Unzip anywhere and double-click **`Aegis.exe`** (includes full Qt6 WebEngine runtime, zero installation required).
+            - **Linux x64 (`AegisBrowser-Linux-x64.tar.gz`):** Native Qt6 WebEngine binary for Goshawk OS & Arch/Ubuntu Linux.
+            - **Features:** Native C++ IO-thread uBlock/EasyList ad & tracker blocker, Deep Anti-Fingerprinting, Per-Add-on Network Firewall, Goshawk OS Theme Auto-Sync, Compact Bookmarks Bar, Zero-Trace Incognito Mode, Privacy Search Engines only, and Built-in Self-Updater.

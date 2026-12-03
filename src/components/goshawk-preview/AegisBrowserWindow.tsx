@@ -732,7 +732,7 @@ export const AegisBrowserWindow: React.FC<AegisBrowserWindowProps> = ({
     window.setTimeout(() => {
       setUpdateState('current');
       setLastCheckedLabel('Verified up to date just now');
-      onShowToast('Aegis 1.0.0 & Firefox Engine are up to date');
+      onShowToast('Aegis 2.0 (Native Qt6 WebEngine) is up to date');
     }, 580);
   };
 
@@ -1583,8 +1583,8 @@ export const AegisBrowserWindow: React.FC<AegisBrowserWindowProps> = ({
                         <div>
                           <div className="text-xs font-semibold">Aegis Self-Updater</div>
                           <div className="text-[10.5px]" style={{ color: palette.textMuted }}>
-                            Aegis v1.0.0 · Firefox Engine ·{' '}
-                            {updateState === 'checking' ? 'Checking goshawk-os.com…' : lastCheckedLabel}
+                            Aegis v2.0.0 · Native Qt6 WebEngine ·{' '}
+                            {updateState === 'checking' ? 'Checking downloads.goshawk-os.com…' : lastCheckedLabel}
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -1618,7 +1618,7 @@ export const AegisBrowserWindow: React.FC<AegisBrowserWindowProps> = ({
                       </div>
                       <div className="flex items-center justify-between pt-2 border-t text-[11px]" style={{ borderColor: palette.border }}>
                         <span style={{ color: palette.textMuted }}>
-                          Automatically check for Aegis &amp; Firefox security updates every 24 hours
+                          Automatically check for Aegis &amp; WebEngine security updates every 24 hours
                         </span>
                         {renderToggle(
                           autoUpdateCheck,
@@ -2335,14 +2335,14 @@ export const AegisBrowserWindow: React.FC<AegisBrowserWindowProps> = ({
               <div className="space-y-2.5 text-xs leading-relaxed" style={{ color: palette.textMuted }}>
                 <p>
                   Modern browsers routinely ship background telemetry pings, sponsored new-tab tiles,
-                  and unrestricted extension permissions. Aegis strips Mozilla telemetry at the
-                  enterprise policy layer while keeping full Firefox WebRender hardware acceleration
-                  on KDE Wayland.
+                  and unrestricted extension permissions. Aegis runs as a custom native Qt6 + Blink
+                  WebEngine browser with zero Google or Mozilla telemetry and full GPU rasterization
+                  on KDE Wayland and Windows.
                 </p>
                 <p>
-                  With the built-in Extensions Firewall inside Aegis Settings, utility add-ons like
-                  Dark Reader stay strictly offline while password vaults only reach your approved
-                  sync domain.
+                  With the built-in Add-on Firewall inside Aegis Settings, utility add-ons like
+                  Smart Dark Pages stay strictly offline while allowlisted helpers only reach your
+                  approved domains.
                 </p>
               </div>
             </div>
@@ -2361,7 +2361,7 @@ export const AegisBrowserWindow: React.FC<AegisBrowserWindowProps> = ({
                 }}
               >
                 {[
-                  ['Telemetry & Studies', 'Disabled via /etc/firefox/policies/policies.json + user.js'],
+                  ['Telemetry & Phone-Home', 'Stripped via Chromium flags + IO-thread domain blocklist'],
                   ['HTTPS-Only Mode', httpsOnly ? 'Enabled globally' : 'Disabled in Settings'],
                   ['Total Cookie Protection', cookieIsolation ? 'Strict per-site isolation' : 'Standard'],
                   ['WebRTC IP Leak Shield', webrtcShield ? 'Default interface-only policy' : 'Standard'],

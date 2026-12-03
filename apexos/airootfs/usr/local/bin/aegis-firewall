@@ -1,4 +1,2 @@
 #!/usr/bin/env bash
-# Aegis Extensions Firewall, Privacy & Updater shortcut
-set -u
-exec /usr/local/bin/aegis --firewall "$@"
+exec /usr/local/bin/aegis --settings "$@"

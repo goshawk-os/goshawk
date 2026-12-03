@@ -171,10 +171,10 @@ export const GoshawkDownloadPage: React.FC<GoshawkDownloadPageProps> = ({
             />
             <div>
               <h2 className="text-[18px] font-bold text-white">
-                Aegis Private Browser — Windows 10/11 &amp; Linux
+                Aegis Private Browser 2.0 — Native Qt6 WebEngine (Windows &amp; Linux)
               </h2>
               <p className="text-[13px] text-slate-400">
-                Zero telemetry · Built-in uBlock Origin · Extensions Firewall · Compact bookmarks bar · Incognito mode
+                100% custom Goshawk UI · Blink/V8 engine · Zero Firefox or Google telemetry · Native uBlock filter shield · Add-on Firewall
               </p>
             </div>
           </div>
@@ -198,11 +198,12 @@ export const GoshawkDownloadPage: React.FC<GoshawkDownloadPageProps> = ({
           </div>
         </div>
         <p className="text-[12.5px] text-slate-400 leading-relaxed">
-          The Windows edition is fully portable and requires no administrator privileges — extract
-          the zip anywhere and double-click <code className="text-sky-300">Aegis.cmd</code> to browse,{' '}
-          <code className="text-sky-300">Aegis-Incognito.cmd</code> for a zero-trace window, or{' '}
-          <code className="text-sky-300">Aegis-Settings.cmd</code> for the native Windows Settings &amp;
-          Extensions Firewall app. Uses an isolated profile so your existing Firefox stays untouched.
+          Built as a standalone native <strong className="text-slate-200">Qt6 + Chromium Blink/V8 WebEngine</strong>{' '}
+          browser with zero Firefox or Google bloat. Extract the Windows zip anywhere and double-click{' '}
+          <code className="text-sky-300">Aegis.cmd</code> (or run the GitHub Actions{' '}
+          <code className="text-sky-300">Build Aegis Browser</code> workflow for a zero-dependency{' '}
+          <code className="text-sky-300">Aegis.exe</code>). Includes built-in EasyList/uBlock network blocking,
+          deep anti-fingerprinting, Add-on Firewall, compact bookmarks bar, and zero-trace Incognito mode.
         </p>
       </div>
     </div>

@@ -1230,9 +1230,9 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
                   }`}
                 >
                   <img
-                    src="/goshawk-logo-mark.png"
+                    src="/goshawk-launcher-button.png"
                     alt="Goshawk OS"
-                    className="w-[16px] h-[16px] object-contain"
+                    className="w-[18px] h-[18px] object-contain"
                   />
                 </button>
                 <span className="font-bold truncate">

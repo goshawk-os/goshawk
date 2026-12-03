@@ -17,6 +17,13 @@ Thumbs.db
 *.db-shm
 *.bak
 *.orig
+__pycache__/
+*.py[cod]
 /apexos/work/
 /apexos/out/
 /apexos/release-assets/
+/aegis-browser/build*/
+/aegis-windows/.venv/
+/aegis-windows/AegisData/
+/goshawk-os-bundle.zip
+/mydesktop-update-bundle.zip

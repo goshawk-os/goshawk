@@ -185,12 +185,12 @@ const GoshawkSiteInner: React.FC = () => {
             aria-label="Goshawk OS Home"
           >
             <img
-              src="/goshawk-logo-mark.png"
+              src="/goshawk-launcher-button.png"
               alt="Goshawk OS"
               className="h-12 sm:h-[54px] w-auto object-contain select-none drop-shadow-[0_2px_10px_rgba(56,189,248,0.28)] transition-transform duration-200 group-hover:scale-105"
             />
-            <span className="goshawk-display inline-flex items-baseline gap-1.5 text-[22px] sm:text-[26px] font-extrabold tracking-[0.03em] leading-none whitespace-nowrap">
-              <span className="text-white">GOSHAWK</span>
+            <span className="goshawk-display inline-flex items-baseline gap-1.5 text-[22px] sm:text-[26px] font-extrabold tracking-[-0.01em] leading-none whitespace-nowrap">
+              <span className="text-white">Goshawk</span>
               <span className="text-[#38BDF8]">OS</span>
             </span>
           </button>
@@ -398,12 +398,12 @@ const GoshawkSiteInner: React.FC = () => {
             <div className="md:col-span-5 space-y-3">
               <div className="inline-flex items-center gap-3">
                 <img
-                  src="/goshawk-logo-mark.png"
+                  src="/goshawk-launcher-button.png"
                   alt="Goshawk OS"
                   className="h-11 w-auto object-contain"
                 />
-                <span className="goshawk-display inline-flex items-baseline gap-1.5 text-[20px] font-extrabold tracking-[0.03em] leading-none">
-                  <span className="text-white">GOSHAWK</span>
+                <span className="goshawk-display inline-flex items-baseline gap-1.5 text-[20px] font-extrabold tracking-[-0.01em] leading-none">
+                  <span className="text-white">Goshawk</span>
                   <span className="text-[#38BDF8]">OS</span>
                 </span>
                 <span className="text-[13px] text-slate-500">· goshawk-os.com</span>
