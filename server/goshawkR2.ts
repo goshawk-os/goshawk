@@ -24,9 +24,10 @@ function getR2Config(): R2Config | null {
   ).trim();
   const bucket = (
     process.env.CLOUDFLARE_R2_BUCKET ||
+    process.env.CLOUDFLARE_R2_BUCKET_NAME ||
     process.env.R2_BUCKET ||
     process.env.R2_BUCKET_NAME ||
-    ''
+    'kestrel'
   ).trim();
   const publicBaseUrl = (
     process.env.GOSHAWK_R2_BASE ||

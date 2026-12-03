@@ -9,7 +9,7 @@ on:
         required: false
         default: ""
       r2_bucket:
-        description: "Cloudflare R2 bucket name (leave blank to use secret/var or 'goshawk')"
+        description: "Cloudflare R2 bucket name (leave blank to use secret/var or 'kestrel')"
         type: string
         required: false
         default: ""
@@ -34,7 +34,7 @@ jobs:
           CLOUDFLARE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_R2_ACCOUNT_ID }}
           CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
-          CLOUDFLARE_R2_BUCKET: ${{ inputs.r2_bucket || vars.CLOUDFLARE_R2_BUCKET || secrets.CLOUDFLARE_R2_BUCKET || 'goshawk' }}
+          CLOUDFLARE_R2_BUCKET: ${{ inputs.r2_bucket || vars.CLOUDFLARE_R2_BUCKET || secrets.CLOUDFLARE_R2_BUCKET || 'kestrel' }}
         run: |
           set -euo pipefail
 
@@ -45,7 +45,7 @@ jobs:
           ACC_ID="${ACC_ID%%/*}"
           KEY_ID="$(printf '%s' "${CLOUDFLARE_R2_ACCESS_KEY_ID}" | tr -d '[:space:]')"
           SECRET_KEY="$(printf '%s' "${CLOUDFLARE_R2_SECRET_ACCESS_KEY}" | tr -d '[:space:]')"
-          BUCKET="$(printf '%s' "${CLOUDFLARE_R2_BUCKET:-goshawk}" | tr -d '[:space:]')"
+          BUCKET="$(printf '%s' "${CLOUDFLARE_R2_BUCKET:-kestrel}" | tr -d '[:space:]')"
 
           if [[ -z "${ACC_ID}" || -z "${KEY_ID}" || -z "${SECRET_KEY}" ]]; then
             echo "::error::Missing Cloudflare R2 secrets. Add CLOUDFLARE_R2_ACCOUNT_ID, CLOUDFLARE_R2_ACCESS_KEY_ID, and CLOUDFLARE_R2_SECRET_ACCESS_KEY in Settings -> Secrets and variables -> Actions -> Repository secrets."
@@ -102,7 +102,7 @@ jobs:
           CLOUDFLARE_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_R2_ACCOUNT_ID }}
           CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
-          CLOUDFLARE_R2_BUCKET: ${{ inputs.r2_bucket || vars.CLOUDFLARE_R2_BUCKET || secrets.CLOUDFLARE_R2_BUCKET || 'goshawk' }}
+          CLOUDFLARE_R2_BUCKET: ${{ inputs.r2_bucket || vars.CLOUDFLARE_R2_BUCKET || secrets.CLOUDFLARE_R2_BUCKET || 'kestrel' }}
           CLOUDFLARE_R2_PUBLIC_BASE_URL: ${{ vars.CLOUDFLARE_R2_PUBLIC_BASE_URL || 'https://downloads.goshawk-os.com' }}
           R2_LIVE_FILENAME: ${{ inputs.r2_live_filename || 'GoshawkOS-1.0-x86_64.iso' }}
         run: |
@@ -172,7 +172,7 @@ jobs:
           ACC_ID="${ACC_ID%%/*}"
           KEY_ID="$(printf '%s' "${CLOUDFLARE_R2_ACCESS_KEY_ID}" | tr -d '[:space:]')"
           SECRET_KEY="$(printf '%s' "${CLOUDFLARE_R2_SECRET_ACCESS_KEY}" | tr -d '[:space:]')"
-          BUCKET="$(printf '%s' "${CLOUDFLARE_R2_BUCKET:-goshawk}" | tr -d '[:space:]')"
+          BUCKET="$(printf '%s' "${CLOUDFLARE_R2_BUCKET:-kestrel}" | tr -d '[:space:]')"
           PUBLIC_BASE="${CLOUDFLARE_R2_PUBLIC_BASE_URL%/}"
 
           export RCLONE_CONFIG_R2_TYPE="s3"
