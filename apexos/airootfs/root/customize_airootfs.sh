@@ -273,15 +273,6 @@ for cand in \
     break
   fi
 done
-WS_FINDER_SRC=""
-for cand in \
-  /usr/share/icons/WhiteSur/apps/scalable/system-file-manager.svg \
-  /usr/share/icons/WhiteSur/apps/scalable/org.kde.dolphin.svg; do
-  if [[ -f "${cand}" ]]; then
-    WS_FINDER_SRC="${cand}"
-    break
-  fi
-done
 for ws_theme in GoshawkCoast-WhiteSur GoshawkCoast-WhiteSur-dark; do
   ws_apps="/usr/share/icons/${ws_theme}/scalable/apps"
   if [[ -d "${ws_apps}" ]]; then
@@ -289,9 +280,6 @@ for ws_theme in GoshawkCoast-WhiteSur GoshawkCoast-WhiteSur-dark; do
       cp -Lf "${WS_SETTINGS_SRC}" "${ws_apps}/goshawk-settings.svg"
       cp -Lf "${WS_SETTINGS_SRC}" "${ws_apps}/systemsettings.svg"
       cp -Lf "${WS_SETTINGS_SRC}" "${ws_apps}/preferences-system.svg"
-    fi
-    if [[ -n "${WS_FINDER_SRC}" ]]; then
-      cp -Lf "${WS_FINDER_SRC}" "${ws_apps}/goshawk-finder.svg"
     fi
   fi
 done
@@ -304,7 +292,6 @@ fi
 if command -v python3 >/dev/null 2>&1; then
   for pydir in \
     /usr/local/lib/vulture \
-    /usr/local/lib/goshawk-finder \
     /usr/local/lib/goshawk-settings \
     /usr/local/share/condor/backend \
     /usr/local/share/merlin-assistant/backend \

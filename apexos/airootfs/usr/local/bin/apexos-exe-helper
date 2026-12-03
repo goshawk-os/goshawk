@@ -525,9 +525,35 @@ class ExeHelperWindow(QMainWindow):
 
 
 def main() -> int:
+    args = [a for a in sys.argv[1:] if a != "--force-helper"]
+    force_helper = "--force-helper" in sys.argv[1:]
+    target = args[0] if args else ""
+
+    # If the user enabled Mockingbird Coherence as their default Windows file handler,
+    # hand off directly to Mockingbird instead of intercepting with the helper dialog.
+    if not force_helper and target:
+        mb_bin = shutil.which("mockingbird")
+        mb_settings = (
+            Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+            / "mockingbird"
+            / "settings.json"
+        )
+        mb_vms = (
+            Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share"))
+            / "mockingbird"
+            / "vms"
+        )
+        if mb_bin and mb_settings.is_file() and mb_vms.is_dir():
+            try:
+                import json as _json
+                cfg = _json.loads(mb_settings.read_text(encoding="utf-8"))
+                if cfg.get("default_for_windows_files") and any(mb_vms.glob("*/vm.json")):
+                    os.execvp(mb_bin, [mb_bin, target])
+            except Exception:
+                pass
+
     app = QApplication(sys.argv)
     app.setApplicationName("Goshawk OS Windows App Helper")
-    target = sys.argv[1] if len(sys.argv) > 1 else ""
     win = ExeHelperWindow(target)
     win.show()
     return app.exec()

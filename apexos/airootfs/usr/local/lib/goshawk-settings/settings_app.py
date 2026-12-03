@@ -1374,8 +1374,8 @@ class GoshawkSettingsWindow(QMainWindow):
         )
         actions.add_row(
             "Browse Files",
-            "Inspect folders and large files in Goshawk Finder",
-            self._make_btn("Open Finder", lambda: launch_detached(["/usr/local/bin/goshawk-finder", str(Path.home())])),
+            "Inspect folders and large files in Dolphin",
+            self._make_btn("Open Dolphin", lambda: launch_detached(["dolphin", str(Path.home())])),
         )
         layout.addWidget(actions)
 

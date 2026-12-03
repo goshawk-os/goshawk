@@ -19,6 +19,7 @@ import re
 import shutil
 import socket
 import subprocess
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -34,6 +35,8 @@ IPC_SOCKET_PATH = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / f"mockingb
 
 WINDOWS_MIME_TYPES = [
     "application/x-ms-dos-executable",
+    "application/x-dosexec",
+    "application/x-ms-ne-executable",
     "application/x-msdownload",
     "application/vnd.microsoft.portable-executable",
     "application/x-msi",
@@ -276,14 +279,28 @@ def _next_free_ports(existing: list[VMProfile]) -> tuple[int, int, int]:
 # Host Capabilities & OVMF / FreeRDP Detection
 # ---------------------------------------------------------------------------
 
-def find_ovmf_files() -> tuple[Optional[Path], Optional[Path]]:
-    pairs = [
+def find_ovmf_files(prefer_secboot: bool = False) -> tuple[Optional[Path], Optional[Path]]:
+    secboot_pairs = [
+        # Arch Linux / CachyOS / Goshawk OS (edk2-ovmf)
+        (Path("/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd"), Path("/usr/share/edk2/x64/OVMF_VARS.ms.4m.fd")),
+        (Path("/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd"), Path("/usr/share/edk2/x64/OVMF_VARS.4m.fd")),
+        (Path("/usr/share/edk2-ovmf/x64/OVMF_CODE.secboot.4m.fd"), Path("/usr/share/edk2-ovmf/x64/OVMF_VARS.ms.4m.fd")),
+        (Path("/usr/share/edk2-ovmf/x64/OVMF_CODE.secboot.4m.fd"), Path("/usr/share/edk2-ovmf/x64/OVMF_VARS.4m.fd")),
+        # Fedora
+        (Path("/usr/share/edk2/ovmf/OVMF_CODE.secboot.fd"), Path("/usr/share/edk2/ovmf/OVMF_VARS.secboot.fd")),
+        # Debian / Ubuntu
+        (Path("/usr/share/OVMF/OVMF_CODE_4M.ms.fd"), Path("/usr/share/OVMF/OVMF_VARS_4M.ms.fd")),
+        (Path("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"), Path("/usr/share/OVMF/OVMF_VARS_4M.ms.fd")),
+        (Path("/usr/share/OVMF/OVMF_CODE.secboot.fd"), Path("/usr/share/OVMF/OVMF_VARS.ms.fd")),
+    ]
+    standard_pairs = [
         (Path("/usr/share/edk2/x64/OVMF_CODE.4m.fd"), Path("/usr/share/edk2/x64/OVMF_VARS.4m.fd")),
         (Path("/usr/share/edk2-ovmf/x64/OVMF_CODE.4m.fd"), Path("/usr/share/edk2-ovmf/x64/OVMF_VARS.4m.fd")),
         (Path("/usr/share/edk2/x64/OVMF_CODE.fd"), Path("/usr/share/edk2/x64/OVMF_VARS.fd")),
         (Path("/usr/share/OVMF/OVMF_CODE_4M.fd"), Path("/usr/share/OVMF/OVMF_VARS_4M.fd")),
         (Path("/usr/share/OVMF/OVMF_CODE.fd"), Path("/usr/share/OVMF/OVMF_VARS.fd")),
     ]
+    pairs = (secboot_pairs + standard_pairs) if prefer_secboot else (standard_pairs + secboot_pairs)
     for code, vars_f in pairs:
         if code.is_file() and vars_f.is_file():
             return code, vars_f
@@ -351,18 +368,39 @@ def check_host_capabilities() -> dict[str, dict]:
 
 def get_install_deps_command() -> list[str]:
     if shutil.which("pacman"):
-        return [
-            "pkexec",
-            "pacman",
-            "-S",
-            "--needed",
-            "--noconfirm",
-            "qemu-desktop",
-            "edk2-ovmf",
-            "swtpm",
-            "freerdp",
-            "virt-viewer",
-        ]
+        # Self-healing Arch/CachyOS installer: syncs databases first, and if a
+        # stale keyring or corrupted cached package causes an invalid PGP
+        # signature error (e.g. CachyOS <admin@cachyos.org> on libvirt),
+        # refreshes archlinux/cachyos keyrings, clears broken cache entries,
+        # and retries automatically under the same single pkexec prompt.
+        script = (
+            'set -e\n'
+            'PKGS="qemu-desktop edk2-ovmf swtpm freerdp virt-viewer"\n'
+            'pacman -Sy --noconfirm\n'
+            'if pacman -S --needed --noconfirm $PKGS; then\n'
+            '  exit 0\n'
+            'fi\n'
+            'echo "[Mockingbird] Initial install failed — refreshing keyrings and clearing corrupted cache..."\n'
+            'command -v timedatectl >/dev/null 2>&1 && timedatectl set-ntp true >/dev/null 2>&1 || true\n'
+            'rm -f /var/cache/pacman/pkg/*libvirt*.pkg.tar* '
+            '/var/cache/pacman/pkg/*qemu*.pkg.tar* '
+            '/var/cache/pacman/pkg/*virt-viewer*.pkg.tar* '
+            '/var/cache/pacman/pkg/*freerdp*.pkg.tar* '
+            '/var/cache/pacman/pkg/*swtpm*.pkg.tar* '
+            '/var/cache/pacman/pkg/*ovmf*.pkg.tar*\n'
+            'pacman-key --init >/dev/null 2>&1 || true\n'
+            'pacman-key --populate archlinux >/dev/null 2>&1 || true\n'
+            'if [ -f /usr/share/pacman/keyrings/cachyos.gpg ]; then\n'
+            '  pacman-key --populate cachyos >/dev/null 2>&1 || true\n'
+            'fi\n'
+            'KEYRINGS="archlinux-keyring"\n'
+            'pacman -Si cachyos-keyring >/dev/null 2>&1 && KEYRINGS="$KEYRINGS cachyos-keyring"\n'
+            'pacman -Sy --needed --noconfirm $KEYRINGS || true\n'
+            'pacman-key --populate archlinux >/dev/null 2>&1 || true\n'
+            '[ -f /usr/share/pacman/keyrings/cachyos.gpg ] && pacman-key --populate cachyos >/dev/null 2>&1 || true\n'
+            'pacman -S --needed --noconfirm $PKGS\n'
+        )
+        return ["pkexec", "bash", "-c", script]
     if shutil.which("dnf"):
         return [
             "pkexec",
@@ -571,13 +609,23 @@ def start_vm(vm: VMProfile, headless: bool = False, attach_iso: bool = True) -> 
                 pass
 
     kvm_ok = Path("/dev/kvm").exists() and os.access("/dev/kvm", os.R_OK | os.W_OK)
+    ovmf_code: Optional[Path] = None
+    ovmf_vars: Optional[Path] = None
+    using_secboot = False
+    if vm.uefi:
+        ovmf_code, ovmf_vars = find_ovmf_files(prefer_secboot=(vm.os_type == "windows"))
+        if ovmf_code:
+            fname = ovmf_code.name.lower()
+            using_secboot = "secboot" in fname or ".ms." in fname or "_ms." in fname
+
+    machine_arg = f"type=q35,{'smm=on,' if using_secboot else ''}accel={'kvm' if kvm_ok else 'tcg'}"
 
     cmd: list[str] = [
         qemu_bin,
         "-name",
         f"Mockingbird - {vm.name}",
         "-machine",
-        f"type=q35,accel={'kvm' if kvm_ok else 'tcg'}",
+        machine_arg,
         "-cpu",
         "host,hv_relaxed,hv_spinlocks=0x1fff,hv_vapic,hv_time" if (kvm_ok and vm.os_type == "windows") else ("host" if kvm_ok else "max"),
         "-smp",
@@ -603,23 +651,31 @@ def start_vm(vm: VMProfile, headless: bool = False, attach_iso: bool = True) -> 
         "-netdev",
         f"user,id=net0,hostfwd=tcp:127.0.0.1:{vm.rdp_port}-:3389,hostfwd=tcp:127.0.0.1:{vm.ssh_port}-:22",
         "-device",
-        "e1000,netdev=net0" if vm.os_type == "windows" else "virtio-net-pci,netdev=net0",
+        "e1000,netdev=net0,romfile=" if vm.os_type == "windows" else "virtio-net-pci,netdev=net0,romfile=",
     ]
 
-    # UEFI OVMF firmware
-    if vm.uefi:
-        ovmf_code, ovmf_vars = find_ovmf_files()
-        if ovmf_code:
-            if not vm.ovmf_vars_path.is_file() and ovmf_vars and ovmf_vars.is_file():
-                shutil.copyfile(ovmf_vars, vm.ovmf_vars_path)
-            cmd.extend(
-                [
-                    "-drive",
-                    f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
-                    "-drive",
-                    f"if=pflash,format=raw,file={vm.ovmf_vars_path}",
-                ]
+    # UEFI OVMF firmware (with Secure Boot + SMM for Windows 11 when available)
+    if vm.uefi and ovmf_code:
+        need_vars_copy = (
+            ovmf_vars is not None
+            and ovmf_vars.is_file()
+            and (
+                not vm.ovmf_vars_path.is_file()
+                or vm.ovmf_vars_path.stat().st_size != ovmf_vars.stat().st_size
             )
+        )
+        if need_vars_copy and ovmf_vars is not None:
+            shutil.copyfile(ovmf_vars, vm.ovmf_vars_path)
+        if using_secboot:
+            cmd.extend(["-global", "driver=cfi.pflash01,property=secure,value=on"])
+        cmd.extend(
+            [
+                "-drive",
+                f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
+                "-drive",
+                f"if=pflash,format=raw,file={vm.ovmf_vars_path}",
+            ]
+        )
 
     # TPM 2.0 for Windows 11
     if vm.tpm2:
@@ -690,6 +746,52 @@ def start_vm(vm: VMProfile, headless: bool = False, attach_iso: bool = True) -> 
 
     if not headless and find_spice_viewer_bin():
         open_desktop_window(vm)
+
+    # Fresh Windows ISOs display "Press any key to boot from CD or DVD..." for only ~4s
+    # before OVMF times out to an empty disk. Auto-send Space via QMP on fresh disks (<100 MB)
+    # so Windows Setup boots automatically without requiring frantic clicking in the viewer.
+    if (
+        attach_iso
+        and vm.os_type == "windows"
+        and vm.iso_path
+        and Path(vm.iso_path).is_file()
+        and vm.disk_path.is_file()
+        and vm.disk_path.stat().st_size < 100 * 1024 * 1024
+    ):
+        threading.Thread(
+            target=_auto_press_windows_iso_key,
+            args=(vm,),
+            daemon=True,
+        ).start()
+
+
+def _auto_press_windows_iso_key(vm: VMProfile) -> None:
+    """Send Space keystrokes via QMP during early UEFI boot to catch Windows ISO prompt."""
+    deadline = time.time() + 10.0
+    while time.time() < deadline and not vm.qmp_socket.exists():
+        time.sleep(0.15)
+    if not vm.qmp_socket.exists():
+        return
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(2.0)
+            s.connect(str(vm.qmp_socket))
+            s.recv(4096)
+            s.sendall(b'{"execute":"qmp_capabilities"}\n')
+            s.recv(4096)
+            for delay in (1.2, 0.8, 0.8, 0.8, 0.9, 1.0):
+                time.sleep(delay)
+                if not is_vm_running(vm):
+                    break
+                s.sendall(
+                    b'{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"spc"}]}}\n'
+                )
+                try:
+                    s.recv(4096)
+                except socket.timeout:
+                    pass
+    except Exception:
+        pass
 
 
 def open_desktop_window(vm: VMProfile) -> None:
@@ -769,7 +871,12 @@ def linux_path_to_tsclient(path: Path) -> str:
         return f"\\\\tsclient\\LinuxRoot\\{win_abs}"
 
 
-def _base_freerdp_cmd(vm: VMProfile, freerdp_bin: str) -> list[str]:
+def _base_freerdp_cmd(
+    vm: VMProfile,
+    freerdp_bin: str,
+    remote_app: bool = False,
+    force_tls: bool = True,
+) -> list[str]:
     home_dir = vm.shared_folder if vm.shared_folder and Path(vm.shared_folder).is_dir() else str(Path.home())
     cmd = [
         freerdp_bin,
@@ -777,13 +884,20 @@ def _base_freerdp_cmd(vm: VMProfile, freerdp_bin: str) -> list[str]:
         f"/u:{vm.rdp_user}",
         "/cert:ignore",
         "+clipboard",
-        "/dynamic-resolution",
-        "/sound:sys:pulse",
-        "/floatbar:sticky:off,default:hidden,show:fullscreen",
+        "/sound",
         f"/drive:LinuxHome,{home_dir}",
         "/drive:LinuxRoot,/",
         "/wm-class:mockingbird-windows-app",
     ]
+    if "\\" not in vm.rdp_user:
+        cmd.append("/d:.")
+    if force_tls:
+        cmd.append("/sec:tls")
+    if not remote_app:
+        cmd.extend([
+            "/dynamic-resolution",
+            "/floatbar:sticky:off,default:hidden,show:fullscreen",
+        ])
     if vm.rdp_password:
         cmd.append(f"/p:{vm.rdp_password}")
     return cmd
@@ -821,55 +935,157 @@ def wait_for_windows_coherence_ready(
     return False
 
 
+def _format_freerdp_error(log_text: str, exit_code: int) -> str:
+    lower = log_text.lower()
+    if "logon_failure" in lower or "authentication_failed" in lower or "status_logon_failure" in lower or "errconnect_logon_failure" in lower:
+        return (
+            "Windows rejected the Coherence sign-in credentials.\n\n"
+            "Open VM Settings in Mockingbird and verify your exact Windows Username "
+            "(run 'whoami' inside Windows) and Windows Account Password (not PIN), "
+            "or uncheck Network Level Authentication under Windows Settings → System → Remote Desktop."
+        )
+    if "password_must_change" in lower or "account_restriction" in lower:
+        return (
+            "Windows requires a password set on your account for Remote Desktop / Coherence.\n"
+            "Set a Windows password in Settings → Accounts → Sign-in options → Password, then save it in VM Settings."
+        )
+    if "errconnect_connect_failed" in lower or "connection refused" in lower:
+        return (
+            "Could not connect to Windows Remote Desktop.\n"
+            "Make sure Remote Desktop is turned ON inside Windows (Settings → System → Remote Desktop) "
+            "and Windows has finished booting."
+        )
+    tail = "\n".join(ln for ln in log_text.strip().splitlines()[-8:] if ln.strip())
+    return f"FreeRDP exited (code {exit_code}).\n\n{tail}" if tail else f"FreeRDP exited immediately (code {exit_code})."
+
+
 def launch_windows_program_coherence(vm: VMProfile, program: str, args: str = "", title: str = "") -> None:
     freerdp = find_freerdp_bin()
     if not freerdp:
         raise VMError("FreeRDP (xfreerdp3 / xfreerdp) is required for Windows Coherence Mode. Install it in Host & Settings.")
 
-    app_spec = f'/app:program:"{program}"'
+    # Do not wrap program in literal quotes in argv (FreeRDP 3 parses argv directly)
+    parts = [f"program:{program}"]
     if args:
-        app_spec += f',cmd:"{args}"'
+        parts.append(f"cmd:{args}")
     if title:
-        app_spec += f',name:"{title}"'
+        clean_title = title.replace(",", " ").replace('"', "").strip()
+        if clean_title:
+            parts.append(f"name:{clean_title}")
+    app_spec = "/app:" + ",".join(parts)
 
-    cmd = _base_freerdp_cmd(vm, freerdp) + [app_spec]
-    subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    log_path = vm.vm_dir / "coherence.log"
+    vm.vm_dir.mkdir(parents=True, exist_ok=True)
+
+    # Try /sec:tls first (works reliably with Windows 11 when NLA is disabled via Coherence setup),
+    # and automatically retry with default NLA negotiation if the server enforces NLA/CredSSP.
+    for attempt_idx, force_tls in enumerate((True, False)):
+        cmd = _base_freerdp_cmd(vm, freerdp, remote_app=True, force_tls=force_tls) + [app_spec]
+        log_handle = open(log_path, "wb")
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=log_handle,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        finally:
+            log_handle.close()
+
+        rc = None
+        for _ in range(18):
+            rc = proc.poll()
+            if rc is not None:
+                break
+            time.sleep(0.2)
+
+        if rc is None or rc == 0:
+            return
+
+        log_text = ""
+        try:
+            log_text = log_path.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            pass
+        lower = log_text.lower()
+        if attempt_idx == 0 and (
+            "hybrid_required" in lower
+            or "credssp" in lower
+            or "security_nego" in lower
+            or "nla" in lower
+        ):
+            continue
+        raise VMError(_format_freerdp_error(log_text, rc))
 
 
 def launch_windows_file_in_coherence(vm: VMProfile, local_file: Path) -> None:
     """Launch any Windows .exe, .msi, .bat, .cmd, .lnk, or document seamlessly via Coherence."""
+    import base64
+
     win_path = linux_path_to_tsclient(local_file)
+    ps_path = win_path.replace("'", "''")
     ext = local_file.suffix.lower()
 
-    if ext == ".msi":
-        launch_windows_program_coherence(
-            vm,
-            program="C:\\Windows\\System32\\msiexec.exe",
-            args=f'/i "{win_path}"',
-            title=local_file.name,
-        )
-    elif ext == ".exe":
-        # Run directly as a seamless RemoteApp window
-        launch_windows_program_coherence(
-            vm,
-            program=win_path,
-            title=local_file.stem,
-        )
-    elif ext in (".bat", ".cmd"):
-        launch_windows_program_coherence(
-            vm,
-            program="C:\\Windows\\System32\\cmd.exe",
-            args=f'/k "{win_path}"',
-            title=local_file.name,
+    # Check if this is a standalone installer (.msi, or an .exe with no sibling .dll files
+    # in the same Linux directory, e.g. ~/Downloads/MusicBeeSetup.exe). Staging standalone
+    # installers into Windows %TEMP%\Mockingbird avoids UAC / msiexec failures on \\tsclient UNC shares.
+    stage_locally = ext == ".msi"
+    if ext == ".exe":
+        try:
+            has_sibling_dll = any(
+                sibling.suffix.lower() == ".dll"
+                for sibling in local_file.parent.iterdir()
+                if sibling.is_file()
+            )
+            stage_locally = not has_sibling_dll
+        except Exception:
+            stage_locally = True
+
+    wait_loop = (
+        f"$src = '{ps_path}'; "
+        "for ($i = 0; $i -lt 40 -and -not (Test-Path -LiteralPath $src); $i++) { Start-Sleep -Milliseconds 300 }; "
+        "if (-not (Test-Path -LiteralPath $src)) { exit 2 }; "
+    )
+
+    if stage_locally:
+        safe_name = local_file.name.replace("'", "''")
+        prep = (
+            "$dir = Join-Path $env:TEMP ('Mockingbird\\' + [guid]::NewGuid().ToString('N').Substring(0,8)); "
+            "New-Item -ItemType Directory -Path $dir -Force | Out-Null; "
+            f"$p = Join-Path $dir '{safe_name}'; "
+            "Copy-Item -LiteralPath $src -Destination $p -Force; "
+            "Unblock-File -LiteralPath $p -ErrorAction SilentlyContinue; "
         )
     else:
-        # Delegate any other Windows file (.lnk, .docx, .xlsx, etc.) to Windows shell association
-        launch_windows_program_coherence(
-            vm,
-            program="C:\\Windows\\System32\\cmd.exe",
-            args=f'/c start "" "{win_path}"',
-            title=local_file.name,
-        )
+        prep = "$p = $src; "
+
+    # Always use -Wait so Windows RemoteApp (RAIL) keeps the session open until the app/installer exits.
+    if ext == ".msi":
+        run_stmt = "Start-Process msiexec.exe -ArgumentList ('/i \"' + $p + '\"') -Wait"
+    elif ext in (".bat", ".cmd"):
+        run_stmt = "Start-Process cmd.exe -ArgumentList ('/k \"' + $p + '\"') -Wait"
+    else:
+        run_stmt = "Start-Process -FilePath $p -Wait"
+
+    ps_script = (
+        "$ErrorActionPreference = 'Stop'; "
+        "try { "
+        + wait_loop
+        + prep
+        + run_stmt
+        + " } catch { "
+        "$ws = New-Object -ComObject WScript.Shell; "
+        "$ws.Popup(('Mockingbird could not launch this file:`n`n' + $_.Exception.Message), 0, 'Mockingbird Coherence', 16) | Out-Null; "
+        "exit 1 }"
+    )
+
+    encoded = base64.b64encode(ps_script.encode("utf-16-le")).decode("ascii")
+    launch_windows_program_coherence(
+        vm,
+        program="C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        args=f"-NoProfile -WindowStyle Hidden -EncodedCommand {encoded}",
+        title=local_file.name,
+    )
 
 
 def write_coherence_setup_reg(dest_dir: Optional[Path] = None) -> Path:
@@ -888,6 +1104,11 @@ def write_coherence_setup_reg(dest_dir: Optional[Path] = None) -> Path:
         "\r\n"
         "[HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp]\r\n"
         '"UserAuthentication"=dword:00000000\r\n'
+        "\r\n"
+        "; Allow UAC installer prompts to render visibly inside RemoteApp windows & share redirected drives\r\n"
+        "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System]\r\n"
+        '"PromptOnSecureDesktop"=dword:00000000\r\n'
+        '"EnableLinkedConnections"=dword:00000001\r\n'
     )
     out_file.write_text(content, encoding="utf-8")
     return out_file
@@ -929,21 +1150,69 @@ def set_default_windows_file_handler(enable: bool) -> tuple[bool, str]:
     if xdg_mime:
         for mime in WINDOWS_MIME_TYPES:
             subprocess.run([xdg_mime, "default", target_desktop, mime], capture_output=True)
-    else:
-        # Direct ~/.config/mimeapps.list update fallback
-        cfg_dir = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
-        cfg_dir.mkdir(parents=True, exist_ok=True)
-        mimeapps = cfg_dir / "mimeapps.list"
-        lines = mimeapps.read_text(encoding="utf-8", errors="ignore").splitlines() if mimeapps.is_file() else []
-        if "[Default Applications]" not in lines:
-            lines.append("[Default Applications]")
-        filtered = [ln for ln in lines if not any(ln.startswith(f"{m}=") for m in WINDOWS_MIME_TYPES)]
-        idx = filtered.index("[Default Applications]") + 1
-        for m in reversed(WINDOWS_MIME_TYPES):
-            filtered.insert(idx, f"{m}={target_desktop}")
-        mimeapps.write_text("\n".join(filtered) + "\n", encoding="utf-8")
 
-    # Refresh KDE Plasma service cache if present
+    # Ensure both [Default Applications] and [Added Associations] list target_desktop first
+    # (KDE Plasma 6 / Dolphin checks ~/.config/mimeapps.list and legacy ~/.local/share/applications/mimeapps.list)
+    other_desktop = "apexos-exe-helper.desktop" if enable else "mockingbird.desktop"
+    cfg_dir = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    mimeapps_targets = [cfg_dir / "mimeapps.list"]
+    legacy_mimeapps = (
+        Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share"))
+        / "applications"
+        / "mimeapps.list"
+    )
+    if legacy_mimeapps.is_file():
+        mimeapps_targets.append(legacy_mimeapps)
+
+    for mimeapps in mimeapps_targets:
+        lines = mimeapps.read_text(encoding="utf-8", errors="ignore").splitlines() if mimeapps.is_file() else []
+        out_lines: list[str] = []
+        section = ""
+        seen_defaults: set[str] = set()
+        seen_added: set[str] = set()
+        for ln in lines:
+            stripped = ln.strip()
+            if stripped.startswith("[") and stripped.endswith("]"):
+                if section == "[Default Applications]":
+                    for m in WINDOWS_MIME_TYPES:
+                        if m not in seen_defaults:
+                            out_lines.append(f"{m}={target_desktop}")
+                elif section == "[Added Associations]":
+                    for m in WINDOWS_MIME_TYPES:
+                        if m not in seen_added:
+                            out_lines.append(f"{m}={target_desktop};{other_desktop};")
+                section = stripped
+                out_lines.append(ln)
+                continue
+            matched = next((m for m in WINDOWS_MIME_TYPES if stripped.startswith(f"{m}=")), None)
+            if matched and section == "[Default Applications]":
+                if matched not in seen_defaults:
+                    out_lines.append(f"{matched}={target_desktop}")
+                    seen_defaults.add(matched)
+                continue
+            if matched and section == "[Added Associations]":
+                if matched not in seen_added:
+                    out_lines.append(f"{matched}={target_desktop};{other_desktop};")
+                    seen_added.add(matched)
+                continue
+            out_lines.append(ln)
+        if section == "[Default Applications]":
+            for m in WINDOWS_MIME_TYPES:
+                if m not in seen_defaults:
+                    out_lines.append(f"{m}={target_desktop}")
+        elif section == "[Added Associations]":
+            for m in WINDOWS_MIME_TYPES:
+                if m not in seen_added:
+                    out_lines.append(f"{m}={target_desktop};{other_desktop};")
+        if not seen_defaults and "[Default Applications]" not in [l.strip() for l in out_lines]:
+            out_lines.append("")
+            out_lines.append("[Default Applications]")
+            for m in WINDOWS_MIME_TYPES:
+                out_lines.append(f"{m}={target_desktop}")
+        mimeapps.write_text("\n".join(out_lines).rstrip() + "\n", encoding="utf-8")
+
+    # Refresh KDE Plasma 6 service cache immediately
     for tool in ("kbuildsycoca6", "update-desktop-database"):
         tbin = shutil.which(tool)
         if tbin:
@@ -952,7 +1221,7 @@ def set_default_windows_file_handler(enable: bool) -> tuple[bool, str]:
                 if app_dir.is_dir():
                     subprocess.run([tbin, str(app_dir)], capture_output=True)
             else:
-                subprocess.run([tbin], capture_output=True)
+                subprocess.run([tbin, "--noincremental"], capture_output=True)
 
     settings = load_settings()
     settings.default_for_windows_files = enable

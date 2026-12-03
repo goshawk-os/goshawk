@@ -642,7 +642,7 @@ async function startServer() {
   app.get('/images/apexos-themes.jpg', (_req, res) => res.redirect(301, '/images/goshawk-themes.jpg'));
 
   // Explicit binary attachment routes for standalone Goshawk OS utility archives
-  for (const archiveName of ['kingfisher.tar.gz', 'lyrebird.tar.gz', 'goshawk-office.tar.gz', 'goshawk-assistant.tar.gz', 'goshawk-cleaner.tar.gz', 'goshawk-overlay.tar.gz', 'apexos-overlay.tar.gz', 'goshawk-icons.tar.gz', 'condor.tar.gz', 'goshawk-startmenu.tar.gz'] as const) {
+  for (const archiveName of ['kingfisher.tar.gz', 'lyrebird.tar.gz', 'goshawk-office.tar.gz', 'goshawk-assistant.tar.gz', 'goshawk-cleaner.tar.gz', 'goshawk-overlay.tar.gz', 'apexos-overlay.tar.gz', 'goshawk-icons.tar.gz', 'condor.tar.gz', 'goshawk-startmenu.tar.gz', 'mockingbird.tar.gz'] as const) {
     app.get(`/${archiveName}`, (_req, res, next) => {
       const lookupNames =
         archiveName === 'goshawk-overlay.tar.gz' || archiveName === 'apexos-overlay.tar.gz'

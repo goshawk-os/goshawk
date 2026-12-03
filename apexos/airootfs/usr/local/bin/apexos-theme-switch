@@ -423,7 +423,7 @@ items = [x.strip() for x in sys.argv[1].split(",") if x.strip()]
 mode = sys.argv[2]
 if mode == "coast":
     mapping = {
-        "applications:org.kde.dolphin.desktop": "applications:goshawk-finder.desktop",
+        "applications:goshawk-finder.desktop": "applications:org.kde.dolphin.desktop",
         "applications:systemsettings.desktop": "applications:goshawk-settings.desktop",
     }
 else:
@@ -610,27 +610,13 @@ restore_standard_app_chrome() {
 }
 
 set_default_file_manager() {
-    local target_mode="$1"  # coast | default
     local desktop_id="org.kde.dolphin.desktop"
     local dbus_dir="${HOME}/.local/share/dbus-1/services"
     local dbus_service="${dbus_dir}/org.freedesktop.FileManager1.service"
 
-    if [[ "${target_mode}" == "coast" && -x /usr/local/bin/goshawk-finder ]]; then
-        desktop_id="goshawk-finder.desktop"
-        if [[ -x /usr/local/bin/goshawk-filemanager1 ]]; then
-            mkdir -p "${dbus_dir}"
-            cat > "${dbus_service}" <<'EOF'
-[D-BUS Service]
-Name=org.freedesktop.FileManager1
-Exec=/usr/local/bin/goshawk-filemanager1
-EOF
-        fi
-        # Release any idle Dolphin daemon holding org.freedesktop.FileManager1
-        pkill -f 'dolphin --daemon' >/dev/null 2>&1 || true
-    else
-        rm -f "${dbus_service}" 2>/dev/null || true
-        pkill -f '/usr/local/bin/goshawk-filemanager1' >/dev/null 2>&1 || true
-    fi
+    # Remove any legacy goshawk-finder FileManager1 DBus override so Dolphin handles folder reveals
+    rm -f "${dbus_service}" 2>/dev/null || true
+    pkill -f '/usr/local/bin/goshawk-filemanager1' >/dev/null 2>&1 || true
 
     if command -v xdg-mime >/dev/null 2>&1; then
         xdg-mime default "${desktop_id}" inode/directory >/dev/null 2>&1 || true

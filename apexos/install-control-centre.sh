@@ -494,15 +494,6 @@ for cand in \
     break
   fi
 done
-WS_FINDER_SRC=""
-for cand in \
-  /usr/share/icons/WhiteSur/apps/scalable/system-file-manager.svg \
-  /usr/share/icons/WhiteSur/apps/scalable/org.kde.dolphin.svg; do
-  if [[ -f "${cand}" ]]; then
-    WS_FINDER_SRC="${cand}"
-    break
-  fi
-done
 for ws_theme in GoshawkCoast-WhiteSur GoshawkCoast-WhiteSur-dark; do
   ws_apps="/usr/share/icons/${ws_theme}/scalable/apps"
   if [[ -d "${ws_apps}" ]]; then
@@ -510,9 +501,6 @@ for ws_theme in GoshawkCoast-WhiteSur GoshawkCoast-WhiteSur-dark; do
       sudo cp -Lf "${WS_SETTINGS_SRC}" "${ws_apps}/goshawk-settings.svg"
       sudo cp -Lf "${WS_SETTINGS_SRC}" "${ws_apps}/systemsettings.svg"
       sudo cp -Lf "${WS_SETTINGS_SRC}" "${ws_apps}/preferences-system.svg"
-    fi
-    if [[ -n "${WS_FINDER_SRC}" ]]; then
-      sudo cp -Lf "${WS_FINDER_SRC}" "${ws_apps}/goshawk-finder.svg"
     fi
   fi
 done
@@ -526,22 +514,23 @@ fi
 
 sudo install -Dm644 "${AIROOTFS}/usr/share/polkit-1/actions/org.apexos.updater.policy" /usr/share/polkit-1/actions/org.apexos.updater.policy
 sudo install -Dm644 "${AIROOTFS}/usr/share/applications/apexos-exe-helper.desktop" /usr/share/applications/apexos-exe-helper.desktop
-for dfile in condor.desktop vulture.desktop merlin-assistant.desktop lyrebird.desktop goshawk-finder.desktop goshawk-settings.desktop; do
+# Remove any legacy Goshawk Finder install and ensure Dolphin is default file manager
+sudo rm -rf /usr/local/lib/goshawk-finder /usr/local/bin/goshawk-finder /usr/local/bin/goshawk-filemanager1 /usr/share/applications/goshawk-finder.desktop
+rm -f "${HOME}/.local/share/dbus-1/services/org.freedesktop.FileManager1.service" 2>/dev/null || true
+pkill -f '/usr/local/bin/goshawk-filemanager1' >/dev/null 2>&1 || true
+command -v xdg-mime >/dev/null 2>&1 && xdg-mime default org.kde.dolphin.desktop inode/directory >/dev/null 2>&1 || true
+
+for dfile in condor.desktop vulture.desktop merlin-assistant.desktop lyrebird.desktop goshawk-settings.desktop; do
   if [[ -f "${AIROOTFS}/usr/share/applications/${dfile}" ]]; then
     sudo install -Dm644 "${AIROOTFS}/usr/share/applications/${dfile}" "/usr/share/applications/${dfile}"
   fi
 done
-for coast_app in goshawk-finder goshawk-settings; do
-  if [[ -d "${AIROOTFS}/usr/local/lib/${coast_app}" ]]; then
-    sudo install -d "/usr/local/lib/${coast_app}"
-    sudo cp -af "${AIROOTFS}/usr/local/lib/${coast_app}/." "/usr/local/lib/${coast_app}/"
-  fi
-  if [[ -f "${AIROOTFS}/usr/local/bin/${coast_app}" ]]; then
-    sudo install -Dm755 "${AIROOTFS}/usr/local/bin/${coast_app}" "/usr/local/bin/${coast_app}"
-  fi
-done
-if [[ -f "${AIROOTFS}/usr/local/bin/goshawk-filemanager1" ]]; then
-  sudo install -Dm755 "${AIROOTFS}/usr/local/bin/goshawk-filemanager1" /usr/local/bin/goshawk-filemanager1
+if [[ -d "${AIROOTFS}/usr/local/lib/goshawk-settings" ]]; then
+  sudo install -d /usr/local/lib/goshawk-settings
+  sudo cp -af "${AIROOTFS}/usr/local/lib/goshawk-settings/." /usr/local/lib/goshawk-settings/
+fi
+if [[ -f "${AIROOTFS}/usr/local/bin/goshawk-settings" ]]; then
+  sudo install -Dm755 "${AIROOTFS}/usr/local/bin/goshawk-settings" /usr/local/bin/goshawk-settings
 fi
 if [[ -f "${AIROOTFS}/usr/share/polkit-1/actions/org.goshawkos.vulture.policy" ]]; then
   sudo install -Dm644 "${AIROOTFS}/usr/share/polkit-1/actions/org.goshawkos.vulture.policy" /usr/share/polkit-1/actions/org.goshawkos.vulture.policy

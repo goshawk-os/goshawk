@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="pTL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#60cdff"/>
+      <stop offset="100%" stop-color="#28a8ea"/>
+    </linearGradient>
+    <linearGradient id="pTR" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#50c4ff"/>
+      <stop offset="100%" stop-color="#199be2"/>
+    </linearGradient>
+    <linearGradient id="pBL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2caee8"/>
+      <stop offset="100%" stop-color="#0b7ad1"/>
+    </linearGradient>
+    <linearGradient id="pBR" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e99df"/>
+      <stop offset="100%" stop-color="#0067c0"/>
+    </linearGradient>
+  </defs>
+  <!-- Uniform 60x60 (2..62) footprint matching all ApexOS taskbar icons -->
+  <rect x="2" y="2" width="28.2" height="28.2" rx="4.5" fill="url(#pTL)"/>
+  <rect x="33.8" y="2" width="28.2" height="28.2" rx="4.5" fill="url(#pTR)"/>
+  <rect x="2" y="33.8" width="28.2" height="28.2" rx="4.5" fill="url(#pBL)"/>
+  <rect x="33.8" y="33.8" width="28.2" height="28.2" rx="4.5" fill="url(#pBR)"/>
+</svg>

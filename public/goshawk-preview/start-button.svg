@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <!-- Goshawk OS Freestanding App Launcher Icon (No Background) -->
+    <linearGradient id="goshawkSpine" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="goshawkPinion" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="55%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#7DD3FC"/>
+    </linearGradient>
+    <linearGradient id="goshawkWing" x1="15%" y1="8%" x2="92%" y2="95%">
+      <stop offset="0%" stop-color="#FFE066"/>
+      <stop offset="40%" stop-color="#F59E0B"/>
+      <stop offset="80%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Freestanding Goshawk Falcon-K Mark with subtle edge contrast for Dark & Light panels -->
+  <g transform="translate(-1.5 -1.5) scale(0.1308)" stroke="#0B1222" stroke-opacity="0.42" stroke-width="10" stroke-linejoin="round" paint-order="stroke fill">
+    <!-- Left Sculpted K-Spine -->
+    <path d="M 70 78 L 142 112 L 142 400 L 70 434 Z" fill="url(#goshawkSpine)"/>
+    <!-- Upper Soaring Pinion Feather -->
+    <path d="M 164 214 L 300 78 L 358 78 L 164 272 Z" fill="url(#goshawkPinion)"/>
+    <!-- Primary Swept Goshawk Wing & Diving Lower Blade -->
+    <path d="M 198 268 L 388 78 L 442 78 L 256 264 L 414 434 L 332 434 Z" fill="url(#goshawkWing)"/>
+  </g>
+</svg>

@@ -149,7 +149,7 @@ for ws_theme in GoshawkCoast-WhiteSur GoshawkCoast-WhiteSur-dark; do
   fi
 done
 
-# Use upstream WhiteSur's native System Settings & Finder icons for goshawk-settings & goshawk-finder when present
+# Use upstream WhiteSur's native System Settings icon for goshawk-settings when present
 WS_SETTINGS_SRC=""
 for cand in \
   /usr/share/icons/WhiteSur/apps/scalable/preferences-system.svg \
@@ -160,15 +160,6 @@ for cand in \
     break
   fi
 done
-WS_FINDER_SRC=""
-for cand in \
-  /usr/share/icons/WhiteSur/apps/scalable/system-file-manager.svg \
-  /usr/share/icons/WhiteSur/apps/scalable/org.kde.dolphin.svg; do
-  if [[ -f "${cand}" ]]; then
-    WS_FINDER_SRC="${cand}"
-    break
-  fi
-done
 for ws_theme in GoshawkCoast-WhiteSur GoshawkCoast-WhiteSur-dark; do
   ws_apps="/usr/share/icons/${ws_theme}/scalable/apps"
   if [[ -d "${ws_apps}" ]]; then
@@ -176,9 +167,6 @@ for ws_theme in GoshawkCoast-WhiteSur GoshawkCoast-WhiteSur-dark; do
       sudo cp -Lf "${WS_SETTINGS_SRC}" "${ws_apps}/goshawk-settings.svg"
       sudo cp -Lf "${WS_SETTINGS_SRC}" "${ws_apps}/systemsettings.svg"
       sudo cp -Lf "${WS_SETTINGS_SRC}" "${ws_apps}/preferences-system.svg"
-    fi
-    if [[ -n "${WS_FINDER_SRC}" ]]; then
-      sudo cp -Lf "${WS_FINDER_SRC}" "${ws_apps}/goshawk-finder.svg"
     fi
   fi
 done
@@ -203,24 +191,22 @@ for pair in "lyrebird.desktop:lyrebird" "condor.desktop:condor" "merlin-assistan
   fi
 done
 
-# 8. Native Coast Apps: Goshawk Finder & Goshawk Settings (Default theme keeps Dolphin & KDE Settings)
-sudo install -d /usr/local/lib/goshawk-finder /usr/local/lib/goshawk-settings /usr/share/applications
-if [[ -d "${AIROOTFS}/usr/local/lib/goshawk-finder" ]]; then
-  sudo cp -af "${AIROOTFS}/usr/local/lib/goshawk-finder/." /usr/local/lib/goshawk-finder/
-fi
+# 8. Native Coast Apps: Goshawk Settings (Dolphin is the default file manager across all themes)
+sudo rm -rf /usr/local/lib/goshawk-finder /usr/local/bin/goshawk-finder /usr/local/bin/goshawk-filemanager1 /usr/share/applications/goshawk-finder.desktop
+rm -f "${HOME}/.local/share/dbus-1/services/org.freedesktop.FileManager1.service" 2>/dev/null || true
+pkill -f '/usr/local/bin/goshawk-filemanager1' >/dev/null 2>&1 || true
+command -v xdg-mime >/dev/null 2>&1 && xdg-mime default org.kde.dolphin.desktop inode/directory >/dev/null 2>&1 || true
+
+sudo install -d /usr/local/lib/goshawk-settings /usr/share/applications
 if [[ -d "${AIROOTFS}/usr/local/lib/goshawk-settings" ]]; then
   sudo cp -af "${AIROOTFS}/usr/local/lib/goshawk-settings/." /usr/local/lib/goshawk-settings/
 fi
-for bin_name in goshawk-finder goshawk-settings goshawk-filemanager1; do
-  if [[ -f "${AIROOTFS}/usr/local/bin/${bin_name}" ]]; then
-    sudo install -Dm755 "${AIROOTFS}/usr/local/bin/${bin_name}" "/usr/local/bin/${bin_name}"
-  fi
-done
-for desk_name in goshawk-finder.desktop goshawk-settings.desktop; do
-  if [[ -f "${AIROOTFS}/usr/share/applications/${desk_name}" ]]; then
-    sudo install -Dm644 "${AIROOTFS}/usr/share/applications/${desk_name}" "/usr/share/applications/${desk_name}"
-  fi
-done
+if [[ -f "${AIROOTFS}/usr/local/bin/goshawk-settings" ]]; then
+  sudo install -Dm755 "${AIROOTFS}/usr/local/bin/goshawk-settings" /usr/local/bin/goshawk-settings
+fi
+if [[ -f "${AIROOTFS}/usr/share/applications/goshawk-settings.desktop" ]]; then
+  sudo install -Dm644 "${AIROOTFS}/usr/share/applications/goshawk-settings.desktop" /usr/share/applications/goshawk-settings.desktop
+fi
 if command -v update-desktop-database >/dev/null 2>&1; then
   sudo update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
 fi

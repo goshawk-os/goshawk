@@ -450,13 +450,13 @@ PlasmoidItem {
                             subtle: true
                             label: "Home Folder"
                             iconName: "user-home"
-                            onTriggered: root.launchDetached("(/usr/local/bin/goshawk-finder \"$HOME\" || dolphin \"$HOME\")")
+                            onTriggered: root.launchDetached("dolphin \"$HOME\"")
                         }
                         MenuRow {
                             subtle: true
                             label: "Downloads"
                             iconName: "folder-downloads"
-                            onTriggered: root.launchDetached("(/usr/local/bin/goshawk-finder \"$HOME/Downloads\" || dolphin \"$HOME/Downloads\")")
+                            onTriggered: root.launchDetached("dolphin \"$HOME/Downloads\"")
                         }
                         MenuRow {
                             subtle: true

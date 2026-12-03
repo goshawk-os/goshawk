@@ -98,7 +98,7 @@ tasks.writeConfig("iconSpacing", 8);
 tasks.writeConfig("hoverZoom", true);
 tasks.writeConfig("hoverZoomScale", 128);
 tasks.writeConfig("middleClickNewInstance", true);
-tasks.writeConfig("launchers", "applications:goshawk-finder.desktop,applications:brave-browser.desktop,applications:condor.desktop,applications:merlin-assistant.desktop,applications:lyrebird.desktop,applications:vulture.desktop,applications:steam.desktop,applications:org.kde.konsole.desktop,applications:goshawk-settings.desktop");
+tasks.writeConfig("launchers", "applications:org.kde.dolphin.desktop,applications:brave-browser.desktop,applications:condor.desktop,applications:merlin-assistant.desktop,applications:lyrebird.desktop,applications:vulture.desktop,applications:steam.desktop,applications:org.kde.konsole.desktop,applications:goshawk-settings.desktop");
 
 var dockSep = dock.addWidget("org.kde.plasma.panelspacer");
 dockSep.currentConfigGroup = ["General"];

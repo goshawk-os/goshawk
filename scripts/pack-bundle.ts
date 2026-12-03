@@ -159,12 +159,8 @@ async function packBundle() {
         'airootfs/usr/local/bin/apexos-theme-switch',
         'airootfs/usr/local/bin/apexos-layout-switcher',
         'airootfs/usr/local/bin/goshawk-build-coast-kvantum',
-        'airootfs/usr/local/bin/goshawk-finder',
         'airootfs/usr/local/bin/goshawk-settings',
-        'airootfs/usr/local/bin/goshawk-filemanager1',
-        'airootfs/usr/local/lib/goshawk-finder',
         'airootfs/usr/local/lib/goshawk-settings',
-        'airootfs/usr/share/applications/goshawk-finder.desktop',
         'airootfs/usr/share/applications/goshawk-settings.desktop',
       ].filter((rel) => fs.existsSync(path.resolve(apexosDir, rel)));
 

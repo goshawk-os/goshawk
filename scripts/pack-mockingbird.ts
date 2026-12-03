@@ -11,17 +11,25 @@ set -euo pipefail
 # Mockingbird — Zero-sudo user installer (or run with --system for /usr/local)
 SCRIPT_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
 
-if [[ "\${1:-}" == "--system" ]]; then
+if [[ "\${1:-}" == "--system" || "\${EUID}" -eq 0 ]]; then
+  SUDO=""
+  if [[ "\${EUID}" -ne 0 ]]; then
+    SUDO="sudo"
+  fi
   echo "==> Installing Mockingbird system-wide into /usr/local..."
-  sudo install -d /usr/local/lib/mockingbird /usr/local/bin /usr/share/applications /usr/share/icons/hicolor/scalable/apps
-  sudo install -m 644 "\${SCRIPT_DIR}/lib/vm_engine.py" /usr/local/lib/mockingbird/vm_engine.py
-  sudo install -m 755 "\${SCRIPT_DIR}/lib/mockingbird_app.py" /usr/local/lib/mockingbird/mockingbird_app.py
-  sudo install -m 644 "\${SCRIPT_DIR}/icons/mockingbird.svg" /usr/local/lib/mockingbird/mockingbird.svg
-  sudo install -m 755 "\${SCRIPT_DIR}/bin/mockingbird" /usr/local/bin/mockingbird
-  sudo install -m 644 "\${SCRIPT_DIR}/mockingbird.desktop" /usr/share/applications/mockingbird.desktop
-  sudo install -m 644 "\${SCRIPT_DIR}/icons/mockingbird.svg" /usr/share/icons/hicolor/scalable/apps/mockingbird.svg
-  command -v update-desktop-database >/dev/null 2>&1 && sudo update-desktop-database /usr/share/applications || true
-  command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 >/dev/null 2>&1 || true
+  \${SUDO} install -d /usr/local/lib/mockingbird /usr/local/bin /usr/share/applications /usr/share/icons/hicolor/scalable/apps
+  \${SUDO} install -m 644 "\${SCRIPT_DIR}/lib/vm_engine.py" /usr/local/lib/mockingbird/vm_engine.py
+  \${SUDO} install -m 755 "\${SCRIPT_DIR}/lib/mockingbird_app.py" /usr/local/lib/mockingbird/mockingbird_app.py
+  \${SUDO} install -m 644 "\${SCRIPT_DIR}/icons/mockingbird.svg" /usr/local/lib/mockingbird/mockingbird.svg
+  \${SUDO} install -m 755 "\${SCRIPT_DIR}/bin/mockingbird" /usr/local/bin/mockingbird
+  \${SUDO} install -m 644 "\${SCRIPT_DIR}/mockingbird.desktop" /usr/share/applications/mockingbird.desktop
+  \${SUDO} install -m 644 "\${SCRIPT_DIR}/icons/mockingbird.svg" /usr/share/icons/hicolor/scalable/apps/mockingbird.svg
+  command -v update-desktop-database >/dev/null 2>&1 && \${SUDO} update-desktop-database /usr/share/applications || true
+  if [[ -n "\${SUDO_USER:-}" ]]; then
+    su - "\${SUDO_USER}" -c 'command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true' || true
+  else
+    command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+  fi
   echo "Done! Launch 'Mockingbird' from your App Launcher or run: mockingbird"
   exit 0
 fi

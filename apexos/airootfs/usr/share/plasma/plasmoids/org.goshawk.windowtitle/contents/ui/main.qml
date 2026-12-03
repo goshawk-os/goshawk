@@ -35,7 +35,6 @@ PlasmoidItem {
             name = parts[parts.length - 1].trim();
         }
         var lower = name.toLowerCase();
-        if (lower === "finder_app.py" || lower === "goshawk-finder" || lower === "finder") return "Finder";
         if (lower === "settings_app.py" || lower === "goshawk-settings" || lower === "system settings") return "System Settings";
         if (lower === "mockingbird_app.py" || lower === "mockingbird") return "Mockingbird";
         if (lower === "brave-browser" || lower === "brave") return "Brave";

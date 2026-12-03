@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <!-- Freestanding Burnished Goshawk Gold Falcon-K Emblem (No Background) -->
+    <linearGradient id="goshawkEmblemGold" x1="20%" y1="6%" x2="85%" y2="94%">
+      <stop offset="0%" stop-color="#FFE074"/>
+      <stop offset="38%" stop-color="#F59E0B"/>
+      <stop offset="78%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#9A5D04"/>
+    </linearGradient>
+    <linearGradient id="goshawkEmblemGoldLight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(-1.5 -1.5) scale(0.1308)" stroke="#0E1525" stroke-opacity="0.52" stroke-width="12" stroke-linejoin="round" paint-order="stroke fill">
+    <path d="M 70 78 L 142 112 L 142 400 L 70 434 Z" fill="url(#goshawkEmblemGoldLight)"/>
+    <path d="M 164 214 L 300 78 L 358 78 L 164 272 Z" fill="url(#goshawkEmblemGoldLight)"/>
+    <path d="M 198 268 L 388 78 L 442 78 L 256 264 L 414 434 L 332 434 Z" fill="url(#goshawkEmblemGold)"/>
+  </g>
+</svg>
