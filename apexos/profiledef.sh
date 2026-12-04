@@ -37,6 +37,7 @@ file_permissions=(
   ["/usr/local/bin/condor-helper"]="0:0:755"
   ["/usr/local/bin/condor-askpass"]="0:0:755"
   ["/usr/local/bin/goshawk-calamares-prepare"]="0:0:755"
+  ["/usr/local/bin/goshawk-label-root"]="0:0:755"
   ["/usr/local/bin/goshawk-settings"]="0:0:755"
   ["/usr/local/bin/goshawk-build-coast-kvantum"]="0:0:755"
   ["/usr/local/bin/mockingbird"]="0:0:755"

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Goshawk OS — Label the installed root filesystem and GPT partition as "Goshawk OS"
+# Executed inside target chroot by Calamares shellprocess@cleanup-target, then removed.
+set -euo pipefail
+
+ROOT_SRC="$(findmnt -no SOURCE / | sed 's/\[.*\]//')"
+ROOT_FS="$(findmnt -no FSTYPE /)"
+
+case "$ROOT_FS" in
+  btrfs) btrfs filesystem label / "Goshawk OS" || true ;;
+  ext4|ext3|ext2) e2label "$ROOT_SRC" "Goshawk OS" || true ;;
+  xfs) xfs_io -c 'label -s "Goshawk OS"' / || true ;;
+esac
+
+if command -v sfdisk >/dev/null 2>&1 && [ -b "$ROOT_SRC" ]; then
+  DISK="$(lsblk -no PKNAME "$ROOT_SRC" 2>/dev/null | head -n1)"
+  PARTNUM="$(cat "/sys/class/block/$(basename "$ROOT_SRC")/partition" 2>/dev/null || true)"
+  if [ -n "$DISK" ] && [ -n "$PARTNUM" ]; then
+    sfdisk --part-label "/dev/$DISK" "$PARTNUM" "Goshawk OS" || true
+  fi
+fi

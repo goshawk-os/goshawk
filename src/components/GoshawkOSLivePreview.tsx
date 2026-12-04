@@ -347,8 +347,8 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
   // Built-in 4K Goshawk OS wallpapers
   const wallpaperChoices = useMemo(
     () => [
-      { title: 'Goshawk Dark', url: '/goshawk-preview/wallpaper-dark.jpg' },
-      { title: 'Goshawk Light', url: '/goshawk-preview/wallpaper-light.jpg' },
+      { title: 'Goshawk Dark', url: '/goshawk-preview/wallpaper-dark.jpg?v=2' },
+      { title: 'Goshawk Light', url: '/goshawk-preview/wallpaper-light.jpg?v=2' },
       { title: 'Goshawk Coast Dark', url: '/goshawk-preview/wallpaper-coast-dark.svg' },
       { title: 'Goshawk Coast Light', url: '/goshawk-preview/wallpaper-coast-light.svg' },
       { title: 'Goshawk Bloom Dark', url: '/goshawk-preview/wallpaper-dark.svg' },
@@ -358,8 +358,8 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
   );
 
   const themeWallpaperMap: Record<SimTheme, { url: string; title: string }> = {
-    dark: { url: '/goshawk-preview/wallpaper-dark.jpg', title: 'Goshawk Dark' },
-    light: { url: '/goshawk-preview/wallpaper-light.jpg', title: 'Goshawk Light' },
+    dark: { url: '/goshawk-preview/wallpaper-dark.jpg?v=2', title: 'Goshawk Dark' },
+    light: { url: '/goshawk-preview/wallpaper-light.jpg?v=2', title: 'Goshawk Light' },
     'coast-dark': { url: '/goshawk-preview/wallpaper-coast-dark.svg', title: 'Goshawk Coast Dark' },
     'coast-light': { url: '/goshawk-preview/wallpaper-coast-light.svg', title: 'Goshawk Coast Light' },
   };
@@ -1230,7 +1230,7 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
                   }`}
                 >
                   <img
-                    src="/goshawk-launcher-button.png"
+                    src="/goshawk-launcher-button.png?v=2"
                     alt="Goshawk OS"
                     className="w-[18px] h-[18px] object-contain"
                   />
@@ -3025,7 +3025,7 @@ export const GoshawkOSLivePreview: React.FC<GoshawkOSLivePreviewProps> = ({
                   }`}
                 >
                   <img
-                    src={isSimCoast ? '/goshawk-preview/icons/launchpad-grid.svg' : '/goshawk-launcher-button.png'}
+                    src={isSimCoast ? '/goshawk-preview/icons/launchpad-grid.svg' : '/goshawk-launcher-button.png?v=2'}
                     alt={isSimCoast ? 'App Grid' : 'App Launcher'}
                     className={isSimCoast ? 'w-8 h-8 object-contain drop-shadow-md' : 'w-9 h-9 object-contain'}
                   />

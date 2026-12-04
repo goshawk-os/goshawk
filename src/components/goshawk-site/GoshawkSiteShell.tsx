@@ -124,12 +124,12 @@ const GoshawkSiteInner: React.FC = () => {
     const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     const prevHref = iconLink?.getAttribute('href') || null;
     if (iconLink) {
-      iconLink.setAttribute('href', '/goshawk-favicon.png');
+      iconLink.setAttribute('href', '/goshawk-favicon.png?v=2');
     } else {
       const created = document.createElement('link');
       created.rel = 'icon';
       created.type = 'image/png';
-      created.href = '/goshawk-favicon.png';
+      created.href = '/goshawk-favicon.png?v=2';
       document.head.appendChild(created);
     }
     return () => {
@@ -185,7 +185,7 @@ const GoshawkSiteInner: React.FC = () => {
             aria-label="Goshawk OS Home"
           >
             <img
-              src="/goshawk-launcher-button.png"
+              src="/goshawk-launcher-button.png?v=2"
               alt="Goshawk OS"
               className="h-12 sm:h-[54px] w-auto object-contain select-none drop-shadow-[0_2px_10px_rgba(56,189,248,0.28)] transition-transform duration-200 group-hover:scale-105"
             />
@@ -398,7 +398,7 @@ const GoshawkSiteInner: React.FC = () => {
             <div className="md:col-span-5 space-y-3">
               <div className="inline-flex items-center gap-3">
                 <img
-                  src="/goshawk-launcher-button.png"
+                  src="/goshawk-launcher-button.png?v=2"
                   alt="Goshawk OS"
                   className="h-11 w-auto object-contain"
                 />

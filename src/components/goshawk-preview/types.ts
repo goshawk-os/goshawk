@@ -66,7 +66,7 @@ export interface AppCatalogMeta {
 }
 
 export const START_ICON_MAP: Record<StartIconStyle, { label: string; src: string }> = {
-  tile: { label: 'Goshawk Emblem', src: '/goshawk-preview/goshawk-launcher-button.png' },
+  tile: { label: 'Goshawk Emblem', src: '/goshawk-preview/goshawk-launcher-button.png?v=2' },
   emblem: { label: 'Goshawk Crest', src: '/goshawk-preview/start-button-emblem.svg' },
   grid: { label: 'App Grid', src: '/goshawk-preview/start-button-grid.svg' },
   minimal: { label: 'Minimal Mark', src: '/goshawk-preview/start-button.svg' },

@@ -1123,12 +1123,12 @@ async function startServer() {
         const kTitle = 'Goshawk OS — Simple, Fast PC System for Everyday Users';
         const kDesc =
           'Goshawk OS (goshawk-os.com) is a fast, free, easy-to-use PC operating system built for everyday people. Install in 15 minutes, add or remove apps with one click, and never type a command.';
-        const kOgImage = 'https://goshawk-os.com/goshawk-og-cover.jpg';
+        const kOgImage = 'https://goshawk-os.com/goshawk-og-cover.jpg?v=2';
 
         html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${kTitle}</title>`);
         html = html.replace(
           /<link\s+rel="(?:shortcut\s+)?icon"[^>]*>/gi,
-          `<link rel="icon" type="image/png" href="/goshawk-favicon.png" />`
+          `<link rel="icon" type="image/png" href="/goshawk-favicon.png?v=2" />`
         );
         html = html.replace(
           /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
@@ -2752,14 +2752,23 @@ async function startServer() {
     app.use(express.static(distDir, {
       index: false,
       setHeaders: (res, filePath) => {
-        // Entrypoint HTML must never be cached by browsers, guaranteeing updates reflect instantly
-        if (filePath.endsWith('index.html')) {
+        const normalized = filePath.replace(/\\/g, '/');
+        // Entrypoint HTML, service worker & manifest must NEVER be cached so deploys take effect immediately
+        if (
+          normalized.endsWith('/index.html') ||
+          normalized.endsWith('/sw.js') ||
+          normalized.endsWith('/registerSW.js') ||
+          normalized.endsWith('/manifest.webmanifest')
+        ) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           res.setHeader('Pragma', 'no-cache');
           res.setHeader('Expires', '0');
-        } else if (filePath.match(/\.(js|css|woff2?|png|jpe?g|webp|svg|ico)$/i)) {
-          // Content-hashed assets can be cached aggressively
+        } else if (normalized.includes('/assets/') && normalized.match(/\.(js|css|woff2?|png|jpe?g|webp|svg|ico)$/i)) {
+          // Only Vite content-hashed /assets/* files are safe for 1-year immutable caching
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (normalized.match(/\.(png|jpe?g|webp|svg|ico)$/i)) {
+          // Unhashed brand/preview images revalidate quickly so logo/wallpaper updates show promptly
+          res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
         }
       },
     }));

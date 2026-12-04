@@ -34,8 +34,8 @@ LimitRequestBody 104857600
     Header set Content-Security-Policy "upgrade-insecure-requests"
     Header set X-Content-Type-Options "nosniff"
 
-    # Prevent browsers and proxies from caching index.html so updates appear immediately
-    <FilesMatch "^(index\.html)?$">
+    # Prevent browsers and proxies from caching index.html or Service Worker so updates appear immediately
+    <FilesMatch "^(index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)?$">
         Header set Cache-Control "no-cache, no-store, must-revalidate, max-age=0"
         Header set Pragma "no-cache"
         Header set Expires "0"

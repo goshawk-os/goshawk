@@ -14,36 +14,27 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'favicon.png', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'mydesktop.club – Free 4K & 8K Wallpapers',
-          short_name: 'mydesktop',
-          description: 'Free community wallpapers across all resolutions, orientations, and categories.',
-          theme_color: '#070D1B',
-          background_color: '#070D1B',
+          name: 'Goshawk OS — Fast, Simple PC Operating System',
+          short_name: 'Goshawk OS',
+          description: 'A fast, free, easy-to-use PC operating system built for everyday people.',
+          theme_color: '#090C12',
+          background_color: '#090C12',
           display: 'standalone',
           start_url: '/',
           scope: '/',
           icons: [
             {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
+              src: '/goshawk-favicon.png?v=2',
               sizes: '512x512',
               type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
+              purpose: 'any maskable',
             },
           ],
         },
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [
             /^\/robots\.txt/,
@@ -57,7 +48,7 @@ export default defineConfig(() => {
             /\.[a-zA-Z0-9]+$/,
           ],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{css,html,ico,png,svg,woff,woff2}', 'assets/index-*.js', 'assets/react-vendor-*.js'],
+          globPatterns: ['**/*.{css,html,woff,woff2}', 'assets/index-*.js', 'assets/react-vendor-*.js'],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/.*\.js$/i,
