@@ -21,6 +21,8 @@ LOG_FILE="${LOG_DIR}/mockingbird.log"
 run_app() {
   if [[ -t 2 ]]; then
     python3 "${APP_SCRIPT}" "$@" 2> >(tee "${LOG_FILE}" >&2)
+  elif [[ " $* " == *" --windows-start "* ]]; then
+    python3 "${APP_SCRIPT}" "$@" 2>>"${LOG_FILE}"
   else
     python3 "${APP_SCRIPT}" "$@" 2>"${LOG_FILE}"
   fi

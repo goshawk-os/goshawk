@@ -5,9 +5,9 @@
 ## Main Pages
 
 - [Goshawk OS Overview](https://goshawk-os.com/): Plain-English overview, simple setup highlights, and an interactive desktop preview you can click through right in your browser.
-- [Download Goshawk OS](https://goshawk-os.com/download): Free direct download and torrent download for Goshawk OS, plus simple PC requirements.
+- [Download Goshawk OS](https://goshawk-os.com/download): Free direct download and torrent download for Goshawk OS, plus standalone Mockingbird VM Studio and Aegis Private Browser packages.
 - [Easy Setup Guide](https://goshawk-os.com/install): Step-by-step plain-English guide to trying Goshawk OS from a USB stick and installing it in 15 minutes (with an option to keep Windows).
-- [Features & Everyday Guide](https://goshawk-os.com/features): Built-in Goshawk apps (Condor, Merlin Assistant, Vulture, Lyrebird, Mockingbird), redesigned Goshawk App Launcher, native KDE Plasma System Settings, themes, hybrid Optimus gaming, and opening Windows apps.
+- [Features & Everyday Guide](https://goshawk-os.com/features): Built-in Goshawk apps (Condor, Mockingbird VM Studio, Merlin Assistant, Vulture, Lyrebird, Aegis), redesigned Goshawk App Launcher, native Plasma 6 Windows Start Menu widget, themes, hybrid Optimus gaming, and Windows Coherence mode.
 - [Common Questions (FAQs)](https://goshawk-os.com/faqs): Plain-English answers about everyday use, installing programs, keeping Windows, Office documents, printers, and updates.
 - [Friendly Help Forum](https://goshawk-os.com/forum): Community help forum for everyday questions, setup help, and tips.
 

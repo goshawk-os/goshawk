@@ -21,7 +21,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'What if I need a specific Windows desktop program for work or school?',
-    a: 'Goshawk OS includes Mockingbird VM Studio, which makes it easy to run a hardware-accelerated Windows 11 virtual machine with shared files and Coherence window integration alongside your native Linux apps.',
+    a: 'Goshawk OS includes Mockingbird VM Studio, which runs a hardware-accelerated Windows 11 virtual machine with shared files, Coherence window integration, a native Plasma 6 Windows Start Menu dock widget where you can pin and launch Windows apps, seamless Full Desktop ↔ Coherence switching, and automatic .exe/.msi opening.',
   },
   {
     q: 'Does Goshawk OS work with NVIDIA, AMD, and Intel graphics cards?',

@@ -1310,6 +1310,30 @@ bash "$TMPDIR/install-coast.sh" "${variant}"
     return res.send(script);
   });
 
+  // 4d. 1-command live installer for Mockingbird VM Studio + native Windows Start Menu Plasma 6 widget
+  app.get(['/install-mockingbird', '/install-mockingbird.sh'], (req: Request, res: Response) => {
+    if (rejectIfPaused(res)) return;
+    const origin = resolvePublicOrigin(req);
+    const script = `#!/usr/bin/env bash
+set -euo pipefail
+TMPDIR="$(mktemp -d /tmp/mockingbird-install.XXXXXX)"
+trap 'rm -rf "$TMPDIR"' EXIT
+echo "==> Downloading Mockingbird VM Studio from ${origin}..."
+curl -fsSL "${origin}/download/mockingbird.tar.gz" -o "$TMPDIR/mockingbird.tar.gz"
+tar -xzf "$TMPDIR/mockingbird.tar.gz" -C "$TMPDIR"
+if [[ "\${EUID}" -eq 0 ]]; then
+  bash "$TMPDIR/mockingbird/install-mockingbird.sh" --system
+else
+  bash "$TMPDIR/mockingbird/install-mockingbird.sh"
+fi
+`;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return res.send(script);
+  });
+
   // 5. Optional real Cloud KVM/noVNC Live VM session config (enabled when GOSHAWK_LIVE_VM_URL is set)
   app.get(['/api/goshawk/live-vm-config', '/api/apexos/live-vm-config'], (_req: Request, res: Response) => {
     const rawUrl = (process.env.GOSHAWK_LIVE_VM_URL || process.env.APEXOS_LIVE_VM_URL || '').trim();

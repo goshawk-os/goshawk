@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="icon" type="String">
+      <default>/usr/share/icons/Goshawk/scalable/apps/mockingbird-windows-start.svg</default>
+    </entry>
+    <entry name="buttonIconSize" type="Int">
+      <default>0</default>
+    </entry>
+    <entry name="pinnedAppNames" type="StringList">
+      <default></default>
+    </entry>
+    <entry name="pinsCustomized" type="Bool">
+      <default>false</default>
+    </entry>
+  </group>
+</kcfg>

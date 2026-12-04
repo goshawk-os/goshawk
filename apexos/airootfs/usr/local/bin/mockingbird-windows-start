@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Dedicated launcher binary for the Coherence Windows Start Menu dock icon
+# (Distinct executable name prevents KDE TaskManager hideActivatedLaunchers collisions with Mockingbird)
+exec /usr/local/bin/mockingbird --windows-start "$@"

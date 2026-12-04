@@ -21,12 +21,20 @@ export const GoshawkDownloadPage: React.FC<GoshawkDownloadPageProps> = ({
   onNavigate,
 }) => {
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [copiedMbCmd, setCopiedMbCmd] = useState(false);
   const installCmd = 'curl -fsSL https://goshawk-os.com/install-goshawk | bash';
+  const mockingbirdInstallCmd = 'curl -fsSL https://goshawk-os.com/install-mockingbird | sudo bash';
 
   const copyCommand = () => {
     navigator.clipboard?.writeText(installCmd).catch(() => {});
     setCopiedCmd(true);
     window.setTimeout(() => setCopiedCmd(false), 2200);
+  };
+
+  const copyMockingbirdCommand = () => {
+    navigator.clipboard?.writeText(mockingbirdInstallCmd).catch(() => {});
+    setCopiedMbCmd(true);
+    window.setTimeout(() => setCopiedMbCmd(false), 2200);
   };
 
   return (
@@ -156,6 +164,57 @@ export const GoshawkDownloadPage: React.FC<GoshawkDownloadPageProps> = ({
           >
             {copiedCmd ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copiedCmd ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Standalone Mockingbird VM Studio for Linux / KDE Plasma 6 */}
+      <div className="rounded-2xl border border-white/[0.1] bg-[#0F141E] p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img
+              src="/goshawk-preview/icons/mockingbird.svg"
+              alt="Mockingbird VM Studio"
+              className="w-9 h-9 object-contain shrink-0"
+            />
+            <div>
+              <h2 className="text-[18px] font-bold text-white">
+                Mockingbird VM Studio — Windows Coherence &amp; Native Start Menu (Linux)
+              </h2>
+              <p className="text-[13px] text-slate-400">
+                KVM/QEMU Windows 11 &amp; Linux VMs · Seamless Coherence windows · Plasma 6 Windows Start Menu dock widget · Tray mode
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <a
+              href="/download/mockingbird.tar.gz"
+              download="mockingbird.tar.gz"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A84FF] hover:bg-[#2B96FF] text-white text-[13px] font-semibold transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download for Linux (.tar.gz)</span>
+            </a>
+          </div>
+        </div>
+        <p className="text-[12.5px] text-slate-400 leading-relaxed">
+          Included preinstalled in Goshawk OS, or install standalone on any Linux KDE Plasma 6
+          desktop. Run Windows 11 programs directly alongside native Linux apps with Coherence mode,
+          pin or unpin synced Windows apps in the native{' '}
+          <strong className="text-slate-200">Windows Start Menu (Mockingbird)</strong> dock widget,
+          swap cleanly between Full Desktop and Coherence without sign-in prompts, and open{' '}
+          <code className="text-sky-300">.exe</code> / <code className="text-sky-300">.msi</code>{' '}
+          installers automatically.
+        </p>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-[#070A0F] border border-white/[0.1] px-4 py-3 font-mono text-[13px] text-sky-300 overflow-x-auto">
+          <code className="whitespace-nowrap">{mockingbirdInstallCmd}</code>
+          <button
+            type="button"
+            onClick={copyMockingbirdCommand}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-white text-[12px] font-sans font-semibold shrink-0 cursor-pointer"
+          >
+            {copiedMbCmd ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedMbCmd ? 'Copied' : 'Copy'}</span>
           </button>
         </div>
       </div>

@@ -126,6 +126,9 @@ class MockingbirdSettings:
     auto_boot_vm_on_file_open: bool = True
     prefer_coherence_mode: bool = True
     hide_to_tray_note_shown: bool = False
+    minimize_to_tray: bool = True
+    show_windows_start_on_dock: bool = True
+    pin_windows_start_permanently: bool = False
 
 
 @dataclass
@@ -204,6 +207,9 @@ def load_settings() -> MockingbirdSettings:
                 auto_boot_vm_on_file_open=bool(raw.get("auto_boot_vm_on_file_open", True)),
                 prefer_coherence_mode=bool(raw.get("prefer_coherence_mode", True)),
                 hide_to_tray_note_shown=bool(raw.get("hide_to_tray_note_shown", False)),
+                minimize_to_tray=bool(raw.get("minimize_to_tray", True)),
+                show_windows_start_on_dock=bool(raw.get("show_windows_start_on_dock", True)),
+                pin_windows_start_permanently=bool(raw.get("pin_windows_start_permanently", False)),
             )
         except Exception:
             pass
@@ -794,16 +800,152 @@ def _auto_press_windows_iso_key(vm: VMProfile) -> None:
         pass
 
 
-def open_desktop_window(vm: VMProfile) -> None:
+def disconnect_vm_display_clients(
+    vm: VMProfile,
+    *,
+    spice: bool = True,
+    rdp: bool = False,
+    rdp_full_only: bool = False,
+) -> int:
+    """Gracefully close local SPICE / FreeRDP client windows attached to this VM.
+
+    Closing a FreeRDP client disconnects (does NOT sign out) the Windows session so
+    switching between Full Desktop and Coherence Mode hands over the exact same
+    Windows user session without triggering 'Another user is already logged in'.
+    """
+    spice_marker = f"spice+unix://{vm.spice_socket}"
+    rdp_marker = f"/v:127.0.0.1:{vm.rdp_port}"
+    my_pid = os.getpid()
+    matched_pids: list[int] = []
+
+    try:
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
+                continue
+            pid = int(entry)
+            if pid == my_pid:
+                continue
+            try:
+                raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+            except OSError:
+                continue
+            if not raw:
+                continue
+            argv = [part.decode("utf-8", errors="ignore") for part in raw.split(b"\x00") if part]
+            if not argv:
+                continue
+            exe = Path(argv[0]).name.lower()
+            joined = " ".join(argv)
+
+            if spice and ("remote-viewer" in exe or "spicy" in exe) and spice_marker in joined:
+                matched_pids.append(pid)
+                continue
+
+            if (rdp or rdp_full_only) and "freerdp" in exe and rdp_marker in joined:
+                is_remote_app = any(arg.startswith("/app:") for arg in argv)
+                if rdp or (rdp_full_only and not is_remote_app):
+                    matched_pids.append(pid)
+    except OSError:
+        pass
+
+    for pid in matched_pids:
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+
+    if matched_pids:
+        deadline = time.monotonic() + 0.85
+        while time.monotonic() < deadline:
+            alive = False
+            for pid in matched_pids:
+                if Path(f"/proc/{pid}").exists():
+                    alive = True
+                    break
+            if not alive:
+                break
+            time.sleep(0.08)
+        # Brief pause so Windows Terminal Services marks the RDP session disconnected cleanly
+        time.sleep(0.25)
+
+    return len(matched_pids)
+
+
+def _launch_freerdp_full_desktop(vm: VMProfile, freerdp: str, fullscreen: bool = False) -> None:
+    log_path = vm.vm_dir / "desktop_rdp.log"
+    vm.vm_dir.mkdir(parents=True, exist_ok=True)
+    extra = [f"/t:Mockingbird — {vm.name}"]
+    if fullscreen:
+        extra.append("/f")
+
+    for attempt_idx, force_tls in enumerate((True, False)):
+        cmd = _base_freerdp_cmd(vm, freerdp, remote_app=False, force_tls=force_tls) + extra
+        log_handle = open(log_path, "wb")
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdout=log_handle,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        finally:
+            log_handle.close()
+
+        rc = None
+        for _ in range(15):
+            rc = proc.poll()
+            if rc is not None:
+                break
+            time.sleep(0.2)
+
+        if rc is None or rc == 0:
+            return
+
+        log_text = ""
+        try:
+            log_text = log_path.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            pass
+        lower = log_text.lower()
+        if attempt_idx == 0 and (
+            "hybrid_required" in lower
+            or "credssp" in lower
+            or "security_nego" in lower
+            or "nla" in lower
+        ):
+            continue
+        raise VMError(_format_freerdp_error(log_text, rc))
+
+
+def open_desktop_window(vm: VMProfile, fullscreen: bool = False, force_spice: bool = False) -> None:
     if not is_vm_running(vm):
         start_vm(vm, headless=False)
+        return
+
+    # For Coherence-ready Windows VMs, prefer FreeRDP Full Desktop so switching between
+    # Full Screen / Full Desktop and Coherence Mode reuses the exact same RDP session
+    # with zero 'Another user is already logged in' warning and zero Lock Screen.
+    freerdp = find_freerdp_bin()
+    if (
+        not force_spice
+        and vm.os_type == "windows"
+        and vm.coherence_enabled
+        and freerdp
+        and is_rdp_port_open(vm, timeout=0.35)
+    ):
+        disconnect_vm_display_clients(vm, spice=True, rdp=True)
+        _launch_freerdp_full_desktop(vm, freerdp, fullscreen=fullscreen)
         return
 
     viewer = find_spice_viewer_bin()
     if viewer and vm.spice_socket.exists():
         if Path(viewer).name == "remote-viewer":
+            args = [viewer, "--title", f"Mockingbird — {vm.name}"]
+            if fullscreen:
+                args.append("--full-screen")
+            args.append(f"spice+unix://{vm.spice_socket}")
             subprocess.Popen(
-                [viewer, "--title", f"Mockingbird — {vm.name}", f"spice+unix://{vm.spice_socket}"],
+                args,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
@@ -819,10 +961,9 @@ def open_desktop_window(vm: VMProfile) -> None:
             return
 
     # Fallback: open full-desktop RDP window for Windows VMs if FreeRDP is installed
-    freerdp = find_freerdp_bin()
     if vm.os_type == "windows" and freerdp and is_rdp_port_open(vm):
-        cmd = _base_freerdp_cmd(vm, freerdp) + [f"/t:Mockingbird — {vm.name}"]
-        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        disconnect_vm_display_clients(vm, spice=True, rdp=True)
+        _launch_freerdp_full_desktop(vm, freerdp, fullscreen=fullscreen)
 
 
 def send_acpi_shutdown(vm: VMProfile) -> bool:
@@ -842,7 +983,43 @@ def send_acpi_shutdown(vm: VMProfile) -> bool:
         return False
 
 
+def shutdown_vm(vm: VMProfile) -> bool:
+    """Gracefully shut down a running VM.
+
+    Windows 10/11 ignores virtual ACPI power buttons at the Lock Screen or while an RDP /
+    Coherence session is active, so for Windows VMs with RDP reachable we also trigger a
+    real guest OS shutdown (`shutdown.exe /s /t 0 /f`) via Coherence RemoteApp.
+    """
+    if not is_vm_running(vm):
+        return True
+
+    acpi_ok = send_acpi_shutdown(vm)
+
+    if vm.os_type == "windows" and is_rdp_port_open(vm, timeout=0.35):
+        freerdp = find_freerdp_bin()
+        if freerdp:
+            # Give ACPI 1.5s first in case an unlocked console handles it immediately
+            for _ in range(5):
+                if not is_vm_running(vm):
+                    return True
+                time.sleep(0.3)
+            try:
+                disconnect_vm_display_clients(vm, spice=True, rdp=True)
+                launch_windows_program_coherence(
+                    vm,
+                    program="C:\\Windows\\System32\\shutdown.exe",
+                    args="/s /t 0 /f",
+                    title="Shutting Down Windows",
+                )
+                return True
+            except Exception:
+                pass
+
+    return acpi_ok
+
+
 def force_stop_vm(vm: VMProfile) -> None:
+    disconnect_vm_display_clients(vm, spice=True, rdp=True)
     pid = _read_pid(vm.pid_file)
     if pid is not None:
         try:
@@ -963,6 +1140,10 @@ def launch_windows_program_coherence(vm: VMProfile, program: str, args: str = ""
     freerdp = find_freerdp_bin()
     if not freerdp:
         raise VMError("FreeRDP (xfreerdp3 / xfreerdp) is required for Windows Coherence Mode. Install it in Host & Settings.")
+
+    # Cleanly disconnect any open Full-Desktop RDP or SPICE viewer before entering Coherence
+    # so Windows hands over the exact same session without 'Another user is already logged in'.
+    disconnect_vm_display_clients(vm, spice=True, rdp_full_only=True)
 
     # Do not wrap program in literal quotes in argv (FreeRDP 3 parses argv directly)
     parts = [f"program:{program}"]
@@ -1230,3 +1411,350 @@ def set_default_windows_file_handler(enable: bool) -> tuple[bool, str]:
     if enable:
         return True, "Mockingbird is now the default app for Windows files (.exe, .msi, .bat, .cmd, .lnk)."
     return True, "Restored Goshawk OS Windows App Helper as the default handler for Windows files."
+
+
+# ---------------------------------------------------------------------------
+# Monotone Symbolic Tray Icon & Coherence Windows Start Menu Dock Integration
+# ---------------------------------------------------------------------------
+
+WINDOWS_START_DESKTOP_ID = "mockingbird-windows-start.desktop"
+WINDOWS_START_LAUNCHER_URL = f"applications:{WINDOWS_START_DESKTOP_ID}"
+
+MOCKINGBIRD_SYMBOLIC_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <defs>
+    <style id="current-color-scheme" type="text/css">
+      .ColorScheme-Text { color:#eff0f1; }
+    </style>
+  </defs>
+  <!-- Twin Parallels-inspired Coherence bars (monotone) -->
+  <rect x="2.5" y="4" width="2.4" height="14" rx="1.2" fill="currentColor" class="ColorScheme-Text"/>
+  <rect x="6.4" y="4" width="2.4" height="14" rx="1.2" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.72"/>
+  <!-- Stylized soaring Mockingbird silhouette (monotone) -->
+  <path d="M 5.4 14.9 C 8.4 9.0 13.0 5.6 19.6 6.4 C 17.3 8.8 16.4 10.6 16.0 12.9 C 13.5 14.0 10.0 15.0 5.4 14.9 Z" fill="currentColor" class="ColorScheme-Text"/>
+  <path d="M 9.6 17.0 C 12.7 15.1 15.8 14.8 19.3 15.9 C 16.7 17.9 12.8 18.5 9.6 17.0 Z" fill="currentColor" class="ColorScheme-Text" fill-opacity="0.82"/>
+</svg>
+"""
+
+WINDOWS_START_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="winBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="winPaneA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="winPaneB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="winPaneC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="winRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="5.5" width="56" height="56" rx="13" ry="13" fill="#000000" fill-opacity="0.24"/>
+  <rect x="4" y="4" width="56" height="56" rx="13" ry="13" fill="url(#winBg)"/>
+  <rect x="15" y="15" width="15.5" height="15.5" rx="2.6" fill="url(#winPaneA)"/>
+  <rect x="33.5" y="15" width="15.5" height="15.5" rx="2.6" fill="url(#winPaneB)"/>
+  <rect x="15" y="33.5" width="15.5" height="15.5" rx="2.6" fill="url(#winPaneB)"/>
+  <rect x="33.5" y="33.5" width="15.5" height="15.5" rx="2.6" fill="url(#winPaneC)"/>
+  <rect x="4.5" y="4.5" width="55" height="55" rx="12.5" ry="12.5" fill="none" stroke="url(#winRim)" stroke-width="1"/>
+</svg>
+"""
+
+
+def _mockingbird_exec_path() -> str:
+    for candidate in (
+        "/usr/local/bin/mockingbird",
+        str(Path.home() / ".local/bin/mockingbird"),
+    ):
+        if Path(candidate).is_file():
+            return candidate
+    return shutil.which("mockingbird") or "/usr/local/bin/mockingbird"
+
+
+def _windows_start_exec_path() -> str:
+    for candidate in (
+        "/usr/local/bin/mockingbird-windows-start",
+        str(Path.home() / ".local/bin/mockingbird-windows-start"),
+    ):
+        if Path(candidate).is_file():
+            return candidate
+    # Create user wrapper if only main mockingbird exists
+    local_bin = Path.home() / ".local/bin"
+    local_bin.mkdir(parents=True, exist_ok=True)
+    wrapper = local_bin / "mockingbird-windows-start"
+    mb_exec = _mockingbird_exec_path()
+    wrapper.write_text(
+        f"#!/usr/bin/env bash\nexec \"{mb_exec}\" --windows-start \"$@\"\n",
+        encoding="utf-8",
+    )
+    os.chmod(wrapper, 0o755)
+    return str(wrapper)
+
+
+def ensure_windows_start_desktop_entry() -> Path:
+    """Ensure the Windows Start Menu .desktop launcher and icons exist in XDG user paths."""
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share"))
+    apps_dir = data_home / "applications"
+    apps_dir.mkdir(parents=True, exist_ok=True)
+
+    # Ensure both icons exist in user hicolor theme so existing installs work immediately
+    win_icon_path = data_home / "icons/hicolor/scalable/apps/mockingbird-windows-start.svg"
+    sym_icon_path = data_home / "icons/hicolor/scalable/status/mockingbird-symbolic.svg"
+    changed = False
+    for target_path, svg_data in (
+        (win_icon_path, WINDOWS_START_ICON_SVG),
+        (sym_icon_path, MOCKINGBIRD_SYMBOLIC_SVG),
+    ):
+        if not target_path.is_file():
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            target_path.write_text(svg_data, encoding="utf-8")
+            changed = True
+
+    exec_bin = _windows_start_exec_path()
+    desktop_path = apps_dir / WINDOWS_START_DESKTOP_ID
+    desktop_content = (
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Windows Start Menu\n"
+        "GenericName=Windows Apps (Mockingbird Coherence)\n"
+        "Comment=Browse and launch Windows Start Menu apps seamlessly from the Goshawk dock\n"
+        f"Exec={exec_bin}\n"
+        "Icon=mockingbird-windows-start\n"
+        "Terminal=false\n"
+        "NoDisplay=false\n"
+        "Categories=System;Utility;\n"
+        "Keywords=windows;start;menu;mockingbird;coherence;apps;\n"
+        "StartupNotify=false\n"
+        "StartupWMClass=mockingbird-windows-start\n"
+    )
+    if not desktop_path.is_file() or desktop_path.read_text(encoding="utf-8", errors="ignore") != desktop_content:
+        desktop_path.write_text(desktop_content, encoding="utf-8")
+        changed = True
+
+    if changed:
+        kbuild = shutil.which("kbuildsycoca6") or shutil.which("kbuildsycoca5")
+        if kbuild:
+            try:
+                subprocess.run(
+                    [kbuild],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=6,
+                )
+            except Exception:
+                pass
+    return desktop_path
+
+
+WINDOWS_START_PLASMOID_ID = "org.goshawk.windowsstart"
+
+
+def set_dock_windows_start_pinned(pinned: bool) -> bool:
+    """Safely add or remove the native org.goshawk.windowsstart Plasma widget on Goshawk's dock.
+
+    Never touches org.goshawk.docktasks or its pinned launchers list.
+    """
+    ensure_windows_start_desktop_entry()
+    qdbus = shutil.which("qdbus6") or shutil.which("qdbus")
+    if not qdbus:
+        return False
+
+    want_pin = "true" if pinned else "false"
+    js_script = (
+        f"var PLASMOID = {json.dumps(WINDOWS_START_PLASMOID_ID)};\n"
+        f"var WANT_PIN = {want_pin};\n"
+        "var allPanels = panels();\n"
+        "var dockPanel = null;\n"
+        "var existing = [];\n"
+        "for (var i = 0; i < allPanels.length; ++i) {\n"
+        "  var p = allPanels[i];\n"
+        "  var ids = p.widgetIds;\n"
+        "  for (var j = 0; j < ids.length; ++j) {\n"
+        "    var w = p.widgetById(ids[j]);\n"
+        "    if (!w) continue;\n"
+        "    if (w.type === PLASMOID) {\n"
+        "      existing.push(w);\n"
+        "    }\n"
+        "    if (!dockPanel && (w.type === 'org.goshawk.docktasks' || w.type === 'org.kde.plasma.icontasks' || w.type === 'org.kde.plasma.taskmanager')) {\n"
+        "      dockPanel = p;\n"
+        "    }\n"
+        "  }\n"
+        "}\n"
+        "if (WANT_PIN) {\n"
+        "  if (existing.length === 0) {\n"
+        "    var target = dockPanel || (allPanels.length > 0 ? allPanels[0] : null);\n"
+        "    if (target) {\n"
+        "      target.addWidget(PLASMOID);\n"
+        "    }\n"
+        "  }\n"
+        "} else {\n"
+        "  for (var k = 0; k < existing.length; ++k) {\n"
+        "    existing[k].remove();\n"
+        "  }\n"
+        "}\n"
+    )
+    try:
+        res = subprocess.run(
+            [
+                qdbus,
+                "org.kde.plasmashell",
+                "/PlasmaShell",
+                "org.kde.PlasmaShell.evaluateScript",
+                js_script,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+def vm_windows_apps_path(vm: VMProfile) -> Path:
+    return vm.vm_dir / "windows_apps.json"
+
+
+def load_cached_windows_apps(vm: VMProfile) -> list[dict]:
+    path = vm_windows_apps_path(vm)
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8", errors="ignore"))
+        if isinstance(data, list):
+            return [item for item in data if isinstance(item, dict) and item.get("name")]
+    except Exception:
+        pass
+    return []
+
+
+def sync_windows_start_menu_apps(vm: VMProfile, timeout_sec: int = 35) -> list[dict]:
+    """Query the Windows VM's Start Menu shortcuts over Coherence and cache them locally."""
+    import base64
+
+    freerdp = find_freerdp_bin()
+    if not freerdp:
+        raise VMError("FreeRDP is required to sync Windows Start Menu apps.")
+
+    vm.vm_dir.mkdir(parents=True, exist_ok=True)
+    out_path = vm_windows_apps_path(vm)
+    prev_mtime = out_path.stat().st_mtime if out_path.is_file() else 0.0
+
+    # Write to the VM's folder via \\tsclient\LinuxRoot or \\tsclient\LinuxHome
+    win_out_path = linux_path_to_tsclient(out_path).replace("'", "''")
+    ps_script = (
+        "$ErrorActionPreference = 'SilentlyContinue'; "
+        f"$outFile = '{win_out_path}'; "
+        "$outDir = Split-Path -Parent $outFile; "
+        "for ($i = 0; $i -lt 35 -and -not (Test-Path -LiteralPath $outDir); $i++) { Start-Sleep -Milliseconds 300 }; "
+        "$ws = New-Object -ComObject WScript.Shell; "
+        "$roots = @("
+        "  (Join-Path $env:ProgramData 'Microsoft\\Windows\\Start Menu\\Programs'), "
+        "  (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs'), "
+        "  (Join-Path $env:USERPROFILE 'Desktop')"
+        "); "
+        "$skipRe = '(?i)(uninstall|remove |readme|release notes|help$|manual|documentation|license|website|visit |repair|modify|updater|changelog)'; "
+        "$seen = @{}; "
+        "$items = New-Object System.Collections.ArrayList; "
+        "foreach ($r in $roots) { "
+        "  if (-not (Test-Path -LiteralPath $r)) { continue }; "
+        "  Get-ChildItem -LiteralPath $r -Filter '*.lnk' -Recurse -File | ForEach-Object { "
+        "    $name = [System.IO.Path]::GetFileNameWithoutExtension($_.Name).Trim(); "
+        "    if (-not $name -or $name -match $skipRe) { return }; "
+        "    $key = $name.ToLowerInvariant(); "
+        "    if ($seen.ContainsKey($key)) { return }; "
+        "    $sc = $ws.CreateShortcut($_.FullName); "
+        "    $target = [string]$sc.TargetPath; "
+        "    $args = [string]$sc.Arguments; "
+        "    $workdir = [string]$sc.WorkingDirectory; "
+        "    $cat = 'Apps'; "
+        "    if ($_.DirectoryName.Length -gt $r.Length) { "
+        "      $rel = $_.DirectoryName.Substring($r.Length).TrimStart('\\'); "
+        "      if ($rel) { $cat = ($rel -split '\\\\')[0] } "
+        "    }; "
+        "    $seen[$key] = $true; "
+        "    [void]$items.Add([PSCustomObject]@{ "
+        "      name = $name; "
+        "      target = $target; "
+        "      args = $args; "
+        "      workdir = $workdir; "
+        "      lnk = $_.FullName; "
+        "      category = $cat "
+        "    }); "
+        "  } "
+        "}; "
+        "$sorted = @($items | Sort-Object -Property name); "
+        "$json = ConvertTo-Json -InputObject $sorted -Depth 4; "
+        "[System.IO.File]::WriteAllText($outFile, $json, [System.Text.UTF8Encoding]::new($false)); "
+    )
+
+    encoded = base64.b64encode(ps_script.encode("utf-16-le")).decode("ascii")
+    launch_windows_program_coherence(
+        vm,
+        program="C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        args=f"-NoProfile -WindowStyle Hidden -EncodedCommand {encoded}",
+        title="Syncing Windows Start Menu",
+    )
+
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        if out_path.is_file():
+            try:
+                st = out_path.stat()
+                if st.st_mtime > prev_mtime and st.st_size >= 2:
+                    apps = load_cached_windows_apps(vm)
+                    if apps or st.st_size <= 8:
+                        return apps
+            except OSError:
+                pass
+        time.sleep(0.4)
+
+    return load_cached_windows_apps(vm)
+
+
+def launch_windows_start_app(vm: VMProfile, app: dict) -> None:
+    """Launch a synced Windows Start Menu app entry seamlessly via Coherence."""
+    import base64
+
+    name = str(app.get("name") or "Windows App")
+    target = str(app.get("target") or "").strip()
+    args = str(app.get("args") or "").strip()
+    workdir = str(app.get("workdir") or "").strip()
+    lnk = str(app.get("lnk") or "").strip()
+
+    # Fast path: clean direct .exe without custom working directory or complex quoting
+    if target.lower().endswith(".exe") and not workdir and '"' not in args and "," not in target and "," not in args:
+        launch_windows_program_coherence(vm, program=target, args=args, title=name)
+        return
+
+    # Universal path: invoke via PowerShell Start-Process (supports .lnk, UWP, args, workdir)
+    if lnk:
+        ps_lnk = lnk.replace("'", "''")
+        ps_script = f"Start-Process -FilePath '{ps_lnk}' -Wait"
+    elif target:
+        ps_target = target.replace("'", "''")
+        extra = ""
+        if args:
+            extra += f" -ArgumentList '{args.replace(chr(39), chr(39)*2)}'"
+        if workdir:
+            extra += f" -WorkingDirectory '{workdir.replace(chr(39), chr(39)*2)}'"
+        ps_script = f"Start-Process -FilePath '{ps_target}'{extra} -Wait"
+    else:
+        raise VMError(f"Windows app '{name}' does not have a launch target.")
+
+    encoded = base64.b64encode(ps_script.encode("utf-16-le")).decode("ascii")
+    launch_windows_program_coherence(
+        vm,
+        program="C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        args=f"-NoProfile -WindowStyle Hidden -EncodedCommand {encoded}",
+        title=name,
+    )
+

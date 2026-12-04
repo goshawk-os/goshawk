@@ -192,6 +192,10 @@ if [[ -d "${AIROOTFS}/usr/share/plasma/plasmoids/org.goshawk.windowtitle" ]]; th
   sudo rm -rf /usr/share/plasma/plasmoids/org.goshawk.windowtitle
   sudo cp -a "${AIROOTFS}/usr/share/plasma/plasmoids/org.goshawk.windowtitle" /usr/share/plasma/plasmoids/
 fi
+if [[ -d "${AIROOTFS}/usr/share/plasma/plasmoids/org.goshawk.windowsstart" ]]; then
+  sudo rm -rf /usr/share/plasma/plasmoids/org.goshawk.windowsstart
+  sudo cp -a "${AIROOTFS}/usr/share/plasma/plasmoids/org.goshawk.windowsstart" /usr/share/plasma/plasmoids/
+fi
 
 # Color Schemes
 for cs in ApexOSDark.colors ApexOSLight.colors GoshawkCoastDark.colors GoshawkCoastLight.colors; do
@@ -520,9 +524,19 @@ rm -f "${HOME}/.local/share/dbus-1/services/org.freedesktop.FileManager1.service
 pkill -f '/usr/local/bin/goshawk-filemanager1' >/dev/null 2>&1 || true
 command -v xdg-mime >/dev/null 2>&1 && xdg-mime default org.kde.dolphin.desktop inode/directory >/dev/null 2>&1 || true
 
-for dfile in condor.desktop vulture.desktop merlin-assistant.desktop lyrebird.desktop goshawk-settings.desktop aegis.desktop aegis-firewall.desktop; do
+for dfile in condor.desktop vulture.desktop merlin-assistant.desktop lyrebird.desktop goshawk-settings.desktop aegis.desktop aegis-firewall.desktop mockingbird.desktop mockingbird-windows-start.desktop; do
   if [[ -f "${AIROOTFS}/usr/share/applications/${dfile}" ]]; then
     sudo install -Dm644 "${AIROOTFS}/usr/share/applications/${dfile}" "/usr/share/applications/${dfile}"
+  fi
+done
+if [[ -d "${AIROOTFS}/usr/local/lib/mockingbird" ]]; then
+  sudo install -d /usr/local/lib/mockingbird
+  sudo cp -af "${AIROOTFS}/usr/local/lib/mockingbird/." /usr/local/lib/mockingbird/
+  sudo chmod 755 /usr/local/lib/mockingbird/mockingbird_app.py /usr/local/lib/mockingbird/winstart_helper.py 2>/dev/null || true
+fi
+for mbin in mockingbird mockingbird-windows-start; do
+  if [[ -f "${AIROOTFS}/usr/local/bin/${mbin}" ]]; then
+    sudo install -Dm755 "${AIROOTFS}/usr/local/bin/${mbin}" "/usr/local/bin/${mbin}"
   fi
 done
 if [[ -d "${AIROOTFS}/usr/local/lib/goshawk-settings" ]]; then

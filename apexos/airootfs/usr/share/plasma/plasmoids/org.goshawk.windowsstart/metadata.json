@@ -1,0 +1,22 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "hello@goshawk-os.com",
+                "Name": "Goshawk OS"
+            }
+        ],
+        "Category": "Application Launchers",
+        "Description": "Native Windows Start Menu widget for Mockingbird Coherence on Goshawk OS — mirrors the Goshawk App Launcher with live Windows app search, pinned tools, synced Start Menu apps, and VM power controls.",
+        "Icon": "mockingbird-windows-start",
+        "Id": "org.goshawk.windowsstart",
+        "License": "GPL-3.0-or-later",
+        "Name": "Windows Start Menu (Mockingbird)",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

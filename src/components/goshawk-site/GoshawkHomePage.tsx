@@ -149,7 +149,7 @@ export const GoshawkHomePage: React.FC<GoshawkHomePageProps> = ({ releaseInfo, o
               {
                 icon: <Layers className="w-5 h-5 text-[#38BDF8]" />,
                 title: 'Mockingbird Windows & Linux VMs',
-                desc: 'Run Windows or other Linux distros in hardware-accelerated KVM/QEMU with Coherence mode and optional default .exe/.msi file opening.',
+                desc: 'Run Windows 11 or Linux distros in hardware-accelerated KVM/QEMU with Coherence mode, a native Windows Start Menu dock widget, seamless Full Desktop switching, and .exe/.msi auto-launch.',
               },
               {
                 icon: <Gamepad2 className="w-5 h-5 text-[#38BDF8]" />,
@@ -164,7 +164,7 @@ export const GoshawkHomePage: React.FC<GoshawkHomePageProps> = ({ releaseInfo, o
               {
                 icon: <ShieldCheck className="w-5 h-5 text-[#38BDF8]" />,
                 title: 'Built-In Native Utilities',
-                desc: 'Includes Vulture PC Cleaner, Merlin Assistant with Live USB Boot Rescue, Lyrebird Music Player, Kingfisher Photos, and Goshawk Office.',
+                desc: 'Includes Vulture PC Cleaner, Merlin Assistant with Live USB Boot Rescue, Lyrebird Music Player, and Aegis Private Browser.',
               },
               {
                 icon: <Usb className="w-5 h-5 text-[#38BDF8]" />,

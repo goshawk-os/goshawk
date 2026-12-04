@@ -42,11 +42,11 @@ const SUITE_APPS = [
     icon: Monitor,
     accent: 'text-blue-300 bg-blue-500/15 border-blue-500/25',
     summary:
-      'Run Windows 11 inside hardware-accelerated KVM/QEMU with Coherence mode so required Windows apps open alongside your Linux windows.',
+      'Run Windows 11 and Linux VMs inside hardware-accelerated KVM/QEMU with Coherence mode, a native Plasma 6 Windows Start Menu dock widget, and monotone tray controls.',
     highlights: [
-      'Guided Windows 11 VM setup with VirtIO drivers pre-wired',
-      'Shared folders, clipboard sync, and USB passthrough',
-      'Coherence & seamless window integration',
+      'Native Windows Start Menu widget with pinned & synced Windows apps',
+      'One-click Full Desktop ↔ Coherence swapping on the same session',
+      'Shared folders, clipboard sync, and automatic .exe / .msi launching',
     ],
   },
   {

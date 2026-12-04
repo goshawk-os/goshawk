@@ -313,7 +313,7 @@ jobs:
             - **Kernel & Drivers:** BORE low-latency gaming kernel (`scx_lavd`), NVIDIA Open Kernel Modules, Wayland KMS, Goshawk OS Plymouth boot splash
             - **Desktop & Themes:** KDE Plasma 6 frosted-glass workspace with 4 built-in themes (Goshawk Dark & Soft Dove Light with Goshawk icons, Dolphin & KDE System Settings; plus **Goshawk Coast Dark & Light** macOS-inspired layouts with WhiteSur icons, **Dolphin** & native **Goshawk Settings**, top global menu bar with active app title & **Goshawk System Menu**, floating glass dock, and full-screen **Goshawk App Grid** launcher)
             - **Gaming Stack:** Steam, Proton, Gamescope, GameMode, MangoHud, NTSYNC, Lutris, Winetricks
-            - **Preinstalled Apps:** Condor (App Manager & Uninstaller), Merlin Assistant (with Live USB Boot Rescue), Vulture (PC Cleaner & Uninstaller), Lyrebird (Music Library & Player), Brave Browser, VLC, Okular, Discover Software Center
+            - **Preinstalled Apps:** Mockingbird VM Studio (Windows 11/Linux KVM Coherence + native Windows Start Menu widget), Aegis Private Browser, Condor (App Manager & Uninstaller), Merlin Assistant (with Live USB Boot Rescue), Vulture (PC Cleaner & Uninstaller), Lyrebird (Music Library & Player), Brave Browser, VLC, Okular, Discover Software Center
 
             ### How to Rejoin (if split into `.part*` files)
             Download all `.part*` files and the `.sha256` file into the same folder, then run:

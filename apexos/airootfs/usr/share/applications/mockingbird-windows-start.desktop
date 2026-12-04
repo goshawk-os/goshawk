@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Start Menu
+GenericName=Windows Apps (Mockingbird Coherence)
+Comment=Browse and launch Windows Start Menu apps seamlessly from the Goshawk dock
+Exec=/usr/local/bin/mockingbird-windows-start
+Icon=mockingbird-windows-start
+Terminal=false
+NoDisplay=false
+Categories=System;Utility;
+Keywords=windows;start;menu;mockingbird;coherence;apps;
+StartupNotify=false
+StartupWMClass=mockingbird-windows-start

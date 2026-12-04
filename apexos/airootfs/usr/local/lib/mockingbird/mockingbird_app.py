@@ -13,6 +13,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Optional
 from urllib.parse import unquote, urlparse
@@ -22,8 +23,19 @@ APP_DIR = Path(__file__).resolve().parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 
-from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QAction, QColor, QDragEnterEvent, QDropEvent, QIcon, QPalette
+from PyQt6.QtCore import QEvent, QPoint, QRectF, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtGui import (
+    QAction,
+    QColor,
+    QCursor,
+    QDragEnterEvent,
+    QDropEvent,
+    QIcon,
+    QPainter,
+    QPainterPath,
+    QPalette,
+    QPixmap,
+)
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -40,12 +52,14 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QProgressBar,
     QPushButton,
     QScrollArea,
     QSpinBox,
     QStackedWidget,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
@@ -54,15 +68,15 @@ import vm_engine as engine
 
 
 APP_NAME = "Mockingbird"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 COHERENCE_QUICK_APPS = [
     ("File Explorer", "C:\\Windows\\explorer.exe", "", "Windows Explorer"),
-    ("Notepad", "C:\\Windows\\System32\\notepad.exe", "", "Notepad"),
+    ("Settings", "C:\\Windows\\explorer.exe", "ms-settings:", "Windows Settings"),
     ("PowerShell", "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "", "PowerShell"),
     ("Control Panel", "C:\\Windows\\System32\\control.exe", "", "Control Panel"),
     ("Task Manager", "C:\\Windows\\System32\\taskmgr.exe", "", "Task Manager"),
-    ("Command Prompt", "C:\\Windows\\System32\\cmd.exe", "", "Command Prompt"),
+    ("Notepad", "C:\\Windows\\System32\\notepad.exe", "", "Notepad"),
 ]
 
 
@@ -76,7 +90,7 @@ def normalize_cli_path(raw: str) -> str:
     return text
 
 
-def send_to_existing_instance(file_path: str = "") -> bool:
+def send_to_existing_instance(file_path: str = "", action: str = "") -> bool:
     """If Mockingbird is already running, forward the request over Unix IPC and return True."""
     sock_path = engine.IPC_SOCKET_PATH
     if not sock_path.exists():
@@ -85,11 +99,13 @@ def send_to_existing_instance(file_path: str = "") -> bool:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.settimeout(2.0)
             client.connect(str(sock_path))
-            payload = (
-                {"action": "open_file", "path": file_path}
-                if file_path
-                else {"action": "raise"}
-            )
+            token = os.environ.get("XDG_ACTIVATION_TOKEN") or os.environ.get("DESKTOP_STARTUP_ID") or ""
+            if action:
+                payload = {"action": action, "path": file_path, "token": token}
+            elif file_path:
+                payload = {"action": "open_file", "path": file_path, "token": token}
+            else:
+                payload = {"action": "raise", "token": token}
             client.sendall((json.dumps(payload) + "\n").encode("utf-8"))
             try:
                 client.recv(128)
@@ -107,7 +123,9 @@ def send_to_existing_instance(file_path: str = "") -> bool:
 
 class SingleInstanceServer(QThread):
     open_file_requested = pyqtSignal(str)
-    raise_requested = pyqtSignal()
+    raise_requested = pyqtSignal(str)
+    windows_start_requested = pyqtSignal(str)
+    widget_action_requested = pyqtSignal(dict)
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -149,10 +167,24 @@ class SingleInstanceServer(QThread):
                         msg = json.loads(raw.splitlines()[0])
                         action = msg.get("action")
                         path_val = str(msg.get("path", "")).strip()
+                        token = str(msg.get("token", "")).strip()
                         if action == "open_file" and path_val:
                             self.open_file_requested.emit(path_val)
+                        elif action == "toggle_windows_start":
+                            self.windows_start_requested.emit(token)
+                        elif action in (
+                            "launch_quick",
+                            "launch_app",
+                            "sync_apps",
+                            "open_desktop",
+                            "run_file",
+                            "exit_coherence",
+                            "start_vm",
+                            "shutdown_vm",
+                        ):
+                            self.widget_action_requested.emit(msg)
                         else:
-                            self.raise_requested.emit()
+                            self.raise_requested.emit(token)
                     conn.sendall(b"ok\n")
                 except Exception:
                     pass
@@ -188,6 +220,7 @@ class CoherenceLaunchWorker(QThread):
         program: str = "",
         args: str = "",
         title: str = "",
+        start_app: Optional[dict] = None,
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
@@ -196,6 +229,7 @@ class CoherenceLaunchWorker(QThread):
         self.program = program
         self.args = args
         self.title = title
+        self.start_app = start_app
         self._cancelled = False
 
     def cancel(self) -> None:
@@ -223,6 +257,11 @@ class CoherenceLaunchWorker(QThread):
                 self.status_changed.emit(f"Launching '{self.file_path.name}' in {self.vm.name} Coherence mode…")
                 engine.launch_windows_file_in_coherence(self.vm, self.file_path)
                 self.succeeded.emit(f"Launched '{self.file_path.name}' in {self.vm.name} (Coherence mode).")
+            elif self.start_app is not None:
+                label = str(self.start_app.get("name") or "Windows App")
+                self.status_changed.emit(f"Launching {label} in {self.vm.name} Coherence mode…")
+                engine.launch_windows_start_app(self.vm, self.start_app)
+                self.succeeded.emit(f"Launched {label} in {self.vm.name} (Coherence mode).")
             else:
                 label = self.title or Path(self.program).name
                 self.status_changed.emit(f"Launching {label} in {self.vm.name} Coherence mode…")
@@ -230,6 +269,523 @@ class CoherenceLaunchWorker(QThread):
                 self.succeeded.emit(f"Launched {label} in {self.vm.name} (Coherence mode).")
         except Exception as exc:
             self.failed.emit(str(exc))
+
+
+class SyncWindowsAppsWorker(QThread):
+    status_changed = pyqtSignal(str)
+    synced = pyqtSignal(str, list)
+    failed = pyqtSignal(str)
+
+    def __init__(self, vm: engine.VMProfile, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.vm = vm
+
+    def run(self) -> None:
+        try:
+            ready = engine.wait_for_windows_coherence_ready(
+                self.vm,
+                timeout_sec=120,
+                progress_cb=lambda msg: self.status_changed.emit(msg),
+            )
+            if not ready:
+                self.failed.emit(
+                    f"Could not reach Windows Coherence RDP in '{self.vm.name}' to sync Start Menu apps."
+                )
+                return
+            self.status_changed.emit(f"Scanning Windows Start Menu shortcuts in '{self.vm.name}'…")
+            apps = engine.sync_windows_start_menu_apps(self.vm)
+            self.synced.emit(self.vm.id, apps)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class ShutdownVMWorker(QThread):
+    finished_result = pyqtSignal(str, bool, str)
+
+    def __init__(self, vm: engine.VMProfile, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.vm = vm
+
+    def run(self) -> None:
+        try:
+            ok = engine.shutdown_vm(self.vm)
+            if ok:
+                for _ in range(18):
+                    if not engine.is_vm_running(self.vm):
+                        break
+                    time.sleep(0.4)
+            self.finished_result.emit(self.vm.name, ok, "")
+        except Exception as exc:
+            self.finished_result.emit(self.vm.name, False, str(exc))
+
+
+class OpenDesktopWorker(QThread):
+    failed = pyqtSignal(str)
+
+    def __init__(self, vm: engine.VMProfile, fullscreen: bool = False, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.vm = vm
+        self.fullscreen = fullscreen
+
+    def run(self) -> None:
+        try:
+            engine.open_desktop_window(self.vm, fullscreen=self.fullscreen)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+def build_monotone_tray_icon(is_dark: bool) -> QIcon:
+    """Create a crisp monotone Mockingbird icon matching KDE Plasma's symbolic tray icons."""
+    # Prefer system/user symbolic theme icon so Plasma's StatusNotifierItem recolors it natively
+    if QIcon.hasThemeIcon("mockingbird-symbolic"):
+        themed = QIcon.fromTheme("mockingbird-symbolic")
+        if not themed.isNull():
+            return themed
+
+    # Fallback: render the twin Coherence bars + soaring Mockingbird silhouette cleanly in monochrome
+    fg = QColor("#EFF0F1") if is_dark else QColor("#232629")
+    icon = QIcon()
+    for sz in (22, 32, 48):
+        pm = QPixmap(sz, sz)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        scale = sz / 22.0
+        p.scale(scale, scale)
+        p.setPen(Qt.PenStyle.NoPen)
+
+        # Twin Coherence bars
+        p.setBrush(fg)
+        p.drawRoundedRect(QRectF(2.5, 4.0, 2.4, 14.0), 1.2, 1.2)
+        fg_soft = QColor(fg)
+        fg_soft.setAlphaF(0.72)
+        p.setBrush(fg_soft)
+        p.drawRoundedRect(QRectF(6.4, 4.0, 2.4, 14.0), 1.2, 1.2)
+
+        # Soaring Mockingbird upper wing
+        p.setBrush(fg)
+        wing = QPainterPath()
+        wing.moveTo(5.4, 14.9)
+        wing.cubicTo(8.4, 9.0, 13.0, 5.6, 19.6, 6.4)
+        wing.cubicTo(17.3, 8.8, 16.4, 10.6, 16.0, 12.9)
+        wing.cubicTo(13.5, 14.0, 10.0, 15.0, 5.4, 14.9)
+        wing.closeSubpath()
+        p.drawPath(wing)
+
+        # Lower accent feather
+        fg_mid = QColor(fg)
+        fg_mid.setAlphaF(0.84)
+        p.setBrush(fg_mid)
+        tail = QPainterPath()
+        tail.moveTo(9.6, 17.0)
+        tail.cubicTo(12.7, 15.1, 15.8, 14.8, 19.3, 15.9)
+        tail.cubicTo(16.7, 17.9, 12.8, 18.5, 9.6, 17.0)
+        tail.closeSubpath()
+        p.drawPath(tail)
+
+        p.end()
+        icon.addPixmap(pm)
+    return icon
+
+
+class WindowsStartMenuPopup(QFrame):
+    """Parallels-style searchable Windows Start Menu popup triggered from Goshawk's dock."""
+
+    launch_quick_requested = pyqtSignal(str, str, str)
+    launch_app_requested = pyqtSignal(dict)
+    run_file_requested = pyqtSignal()
+    sync_apps_requested = pyqtSignal()
+    open_desktop_requested = pyqtSignal()
+    open_mockingbird_requested = pyqtSignal()
+    exit_coherence_requested = pyqtSignal()
+    shutdown_vm_requested = pyqtSignal()
+
+    def __init__(self, is_dark: bool, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._is_dark = is_dark
+        self._apps: list[dict] = []
+        self._vm_name = "Windows"
+        self._vm_running = False
+        self._rdp_ready = False
+        self._syncing = False
+        self._shown_at = 0.0
+        self._was_activated = False
+
+        self.setObjectName("winStartPopup")
+        self.setWindowTitle("Windows Start Menu")
+        win_icon = QIcon.fromTheme("mockingbird-windows-start")
+        if win_icon.isNull():
+            for icon_cand in (
+                Path("/usr/share/icons/Goshawk/scalable/apps/mockingbird-windows-start.svg"),
+                Path("/usr/share/icons/hicolor/scalable/apps/mockingbird-windows-start.svg"),
+                Path.home() / ".local/share/icons/hicolor/scalable/apps/mockingbird-windows-start.svg",
+            ):
+                if icon_cand.is_file():
+                    win_icon = QIcon(str(icon_cand))
+                    break
+        if not win_icon.isNull():
+            self.setWindowIcon(win_icon)
+
+        # Use a real frameless top-level window instead of Qt.WindowType.Popup:
+        # Wayland's xdg_shell rejects parentless xdg_popup surfaces when the parent
+        # app is minimized to tray or unfocused.
+        self.setWindowFlags(
+            Qt.WindowType.Window
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        self.setFixedSize(440, 560)
+        self._build_ui()
+        self._apply_style()
+
+    def _build_ui(self) -> None:
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(10)
+
+        # Header row: Windows icon + title + sync + close button
+        hdr = QHBoxLayout()
+        hdr.setSpacing(8)
+        title_col = QVBoxLayout()
+        title_col.setSpacing(1)
+        self.title_lbl = QLabel("Windows Start Menu")
+        self.title_lbl.setObjectName("wsTitle")
+        self.status_lbl = QLabel("Checking Windows VM…")
+        self.status_lbl.setObjectName("wsMuted")
+        title_col.addWidget(self.title_lbl)
+        title_col.addWidget(self.status_lbl)
+        hdr.addLayout(title_col, 1)
+
+        self.sync_btn = QPushButton("Sync Apps")
+        self.sync_btn.setObjectName("wsSmallBtn")
+        self.sync_btn.clicked.connect(self.sync_apps_requested.emit)
+        hdr.addWidget(self.sync_btn)
+
+        close_btn = QPushButton("✕")
+        close_btn.setObjectName("wsSmallBtn")
+        close_btn.setFixedSize(30, 30)
+        close_btn.setToolTip("Close Start Menu (Esc)")
+        close_btn.clicked.connect(self.hide)
+        hdr.addWidget(close_btn)
+        lay.addLayout(hdr)
+
+        # Search input
+        self.search_edit = QLineEdit()
+        self.search_edit.setObjectName("wsSearch")
+        self.search_edit.setPlaceholderText("Search Windows apps…")
+        self.search_edit.setClearButtonEnabled(True)
+        self.search_edit.textChanged.connect(self._rebuild_app_list)
+        self.search_edit.returnPressed.connect(self._launch_first_matching)
+        lay.addWidget(self.search_edit)
+
+        # Pinned Windows quick apps
+        pinned_lbl = QLabel("Pinned Windows Tools")
+        pinned_lbl.setObjectName("wsSection")
+        lay.addWidget(pinned_lbl)
+
+        grid = QGridLayout()
+        grid.setSpacing(6)
+        quick_items = COHERENCE_QUICK_APPS[:5]
+        for idx, (label, prog, args, title) in enumerate(quick_items):
+            btn = QPushButton(label)
+            btn.setObjectName("wsQuickBtn")
+            btn.setMinimumHeight(32)
+            btn.clicked.connect(
+                lambda _c=False, p=prog, a=args, t=title: self._emit_and_close(
+                    lambda: self.launch_quick_requested.emit(p, a, t)
+                )
+            )
+            grid.addWidget(btn, idx // 3, idx % 3)
+
+        run_exe_btn = QPushButton("Run .exe…")
+        run_exe_btn.setObjectName("wsQuickBtn")
+        run_exe_btn.setMinimumHeight(32)
+        run_exe_btn.clicked.connect(lambda: self._emit_and_close(self.run_file_requested.emit))
+        grid.addWidget(run_exe_btn, 1, 2)
+        lay.addLayout(grid)
+
+        # All Windows Apps list
+        apps_hdr = QHBoxLayout()
+        self.apps_section_lbl = QLabel("All Windows Apps")
+        self.apps_section_lbl.setObjectName("wsSection")
+        apps_hdr.addWidget(self.apps_section_lbl, 1)
+        lay.addLayout(apps_hdr)
+
+        self.apps_list = QListWidget()
+        self.apps_list.setObjectName("wsAppsList")
+        self.apps_list.setSpacing(2)
+        self.apps_list.itemActivated.connect(self._on_app_activated)
+        self.apps_list.itemClicked.connect(self._on_app_activated)
+        lay.addWidget(self.apps_list, 1)
+
+        # Footer controls
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setObjectName("wsSep")
+        lay.addWidget(sep)
+
+        footer = QHBoxLayout()
+        footer.setSpacing(6)
+
+        btn_mb = QPushButton("Mockingbird")
+        btn_mb.setObjectName("wsFooterBtn")
+        btn_mb.clicked.connect(lambda: self._emit_and_close(self.open_mockingbird_requested.emit))
+        footer.addWidget(btn_mb)
+
+        btn_desk = QPushButton("Full Desktop")
+        btn_desk.setObjectName("wsFooterBtn")
+        btn_desk.clicked.connect(lambda: self._emit_and_close(self.open_desktop_requested.emit))
+        footer.addWidget(btn_desk)
+
+        btn_exit = QPushButton("Exit Coherence")
+        btn_exit.setObjectName("wsFooterBtn")
+        btn_exit.clicked.connect(lambda: self._emit_and_close(self.exit_coherence_requested.emit))
+        footer.addWidget(btn_exit)
+
+        self.shutdown_btn = QPushButton("Shut Down")
+        self.shutdown_btn.setObjectName("wsDangerBtn")
+        self.shutdown_btn.clicked.connect(lambda: self._emit_and_close(self.shutdown_vm_requested.emit))
+        footer.addWidget(self.shutdown_btn)
+
+        lay.addLayout(footer)
+
+    def _apply_style(self) -> None:
+        if self._is_dark:
+            bg = "#141824"
+            border = "#2D364A"
+            surface = "#1D2333"
+            hover = "#273046"
+            text = "#F3F4F6"
+            muted = "#94A3B8"
+            accent = "#2563EB"
+        else:
+            bg = "#F8FAFC"
+            border = "#CBD5E1"
+            surface = "#FFFFFF"
+            hover = "#E2E8F0"
+            text = "#0F172A"
+            muted = "#475569"
+            accent = "#2563EB"
+
+        self.setStyleSheet(
+            f"""
+            QFrame#winStartPopup {{
+                background-color: {bg};
+                border: 1px solid {border};
+                border-radius: 14px;
+            }}
+            QLabel#wsTitle {{
+                font-size: 15px;
+                font-weight: 700;
+                color: {text};
+            }}
+            QLabel#wsMuted {{
+                font-size: 11px;
+                color: {muted};
+            }}
+            QLabel#wsSection {{
+                font-size: 11px;
+                font-weight: 700;
+                color: {muted};
+                text-transform: uppercase;
+            }}
+            QLineEdit#wsSearch {{
+                background-color: {surface};
+                color: {text};
+                border: 1px solid {border};
+                border-radius: 9px;
+                padding: 8px 12px;
+                font-size: 13px;
+            }}
+            QLineEdit#wsSearch:focus {{
+                border-color: {accent};
+            }}
+            QPushButton#wsQuickBtn, QPushButton#wsSmallBtn, QPushButton#wsFooterBtn {{
+                background-color: {surface};
+                color: {text};
+                border: 1px solid {border};
+                border-radius: 8px;
+                padding: 5px 10px;
+                font-size: 12px;
+                font-weight: 600;
+            }}
+            QPushButton#wsQuickBtn:hover, QPushButton#wsSmallBtn:hover, QPushButton#wsFooterBtn:hover {{
+                background-color: {hover};
+            }}
+            QPushButton#wsDangerBtn {{
+                background-color: #DC2626;
+                color: #FFFFFF;
+                border: 1px solid #B91C1C;
+                border-radius: 8px;
+                padding: 5px 10px;
+                font-size: 12px;
+                font-weight: 600;
+            }}
+            QPushButton#wsDangerBtn:hover {{
+                background-color: #B91C1C;
+            }}
+            QListWidget#wsAppsList {{
+                background-color: {surface};
+                color: {text};
+                border: 1px solid {border};
+                border-radius: 10px;
+                padding: 4px;
+                outline: none;
+                font-size: 13px;
+            }}
+            QListWidget#wsAppsList::item {{
+                padding: 8px 10px;
+                border-radius: 7px;
+            }}
+            QListWidget#wsAppsList::item:hover {{
+                background-color: {hover};
+            }}
+            QListWidget#wsAppsList::item:selected {{
+                background-color: {accent};
+                color: #FFFFFF;
+            }}
+            QFrame#wsSep {{
+                color: {border};
+                background-color: {border};
+                max-height: 1px;
+            }}
+            """
+        )
+
+    def _emit_and_close(self, fn) -> None:
+        self.hide()
+        fn()
+
+    def set_state(
+        self,
+        vm_name: str,
+        running: bool,
+        rdp_ready: bool,
+        apps: list[dict],
+        syncing: bool = False,
+    ) -> None:
+        self._vm_name = vm_name
+        self._vm_running = running
+        self._rdp_ready = rdp_ready
+        self._apps = list(apps)
+        self._syncing = syncing
+
+        self.title_lbl.setText(f"{vm_name} — Start Menu")
+        if syncing:
+            self.status_lbl.setText("Syncing Windows Start Menu apps…")
+        elif rdp_ready:
+            self.status_lbl.setText("● Coherence Ready · Click any app to launch seamlessly")
+        elif running:
+            self.status_lbl.setText("● VM Running · Waiting for Windows Coherence")
+        else:
+            self.status_lbl.setText("○ VM Stopped · Clicking an app boots Coherence automatically")
+
+        self.sync_btn.setEnabled(not syncing)
+        self.sync_btn.setText("Syncing…" if syncing else "Sync Apps")
+        self.shutdown_btn.setVisible(running)
+        self._rebuild_app_list()
+
+    def _rebuild_app_list(self) -> None:
+        query = self.search_edit.text().strip().lower()
+        self.apps_list.clear()
+
+        if not self._apps:
+            hint = (
+                "Syncing Windows Start Menu shortcuts…"
+                if self._syncing
+                else "No synced Windows apps yet — click 'Sync Apps' above to pull your Windows Start Menu."
+            )
+            placeholder = QListWidgetItem(hint)
+            placeholder.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.apps_list.addItem(placeholder)
+            self.apps_section_lbl.setText("All Windows Apps (0)")
+            return
+
+        matched = [
+            app
+            for app in self._apps
+            if not query
+            or query in str(app.get("name", "")).lower()
+            or query in str(app.get("category", "")).lower()
+        ]
+        self.apps_section_lbl.setText(f"All Windows Apps ({len(matched)})")
+
+        if not matched:
+            empty = QListWidgetItem(f"No Windows apps matching '{self.search_edit.text().strip()}'")
+            empty.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.apps_list.addItem(empty)
+            return
+
+        for app in matched:
+            name = str(app.get("name", "Windows App"))
+            cat = str(app.get("category", "")).strip()
+            label = f"{name}   ·   {cat}" if cat and cat.lower() != "apps" else name
+            item = QListWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole, app)
+            self.apps_list.addItem(item)
+
+    def _on_app_activated(self, item: QListWidgetItem) -> None:
+        app = item.data(Qt.ItemDataRole.UserRole)
+        if isinstance(app, dict):
+            self._emit_and_close(lambda: self.launch_app_requested.emit(app))
+
+    def _launch_first_matching(self) -> None:
+        for i in range(self.apps_list.count()):
+            item = self.apps_list.item(i)
+            app = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+            if isinstance(app, dict):
+                self._emit_and_close(lambda a=app: self.launch_app_requested.emit(a))
+                return
+
+    def show_near_dock(self, activation_token: str = "") -> None:
+        if isinstance(activation_token, str) and activation_token:
+            os.environ["XDG_ACTIVATION_TOKEN"] = activation_token
+
+        cursor_pos = QCursor.pos()
+        screen = QApplication.screenAt(cursor_pos) or QApplication.primaryScreen()
+        if screen is not None:
+            avail = screen.availableGeometry()
+            # Position cleanly above the bottom dock near cursor X (clamped inside screen on X11)
+            x = cursor_pos.x() - self.width() // 2
+            x = max(avail.left() + 12, min(x, avail.right() - self.width() - 12))
+            y = avail.bottom() - self.height() - 12
+            if y < avail.top() + 12:
+                y = avail.top() + 12
+            self.move(QPoint(x, y))
+
+        self._shown_at = time.monotonic()
+        self._was_activated = False
+        self.search_edit.clear()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        wh = self.windowHandle()
+        if wh is not None:
+            wh.requestActivate()
+        self.search_edit.setFocus()
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.WindowActivate:
+            self._was_activated = True
+        elif event.type() == QEvent.Type.WindowDeactivate:
+            if self._was_activated and (time.monotonic() - self._shown_at) > 0.25:
+                self.hide()
+        super().changeEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and event.position().y() <= 56:
+            wh = self.windowHandle()
+            if wh is not None and wh.startSystemMove():
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() == Qt.Key.Key_Escape:
+            self.hide()
+            return
+        super().keyPressEvent(event)
 
 
 class CreateVMWorker(QThread):
@@ -374,15 +930,31 @@ class VMSettingsDialog(QDialog):
 
 
 class MockingbirdWindow(QMainWindow):
-    def __init__(self, initial_file: str = "") -> None:
+    def __init__(
+        self,
+        initial_file: str = "",
+        open_windows_start: bool = False,
+        start_minimized: bool = False,
+    ) -> None:
         super().__init__()
         self.settings = engine.load_settings()
         self.launch_worker: Optional[CoherenceLaunchWorker] = None
+        self.sync_worker: Optional[SyncWindowsAppsWorker] = None
         self.create_worker: Optional[CreateVMWorker] = None
         self.deps_worker: Optional[InstallDepsWorker] = None
         self._active_launch_vm: Optional[engine.VMProfile] = None
         self._suppress_default_toggle = False
         self._is_dark = self._detect_dark_palette()
+        self._quitting = False
+        self._coherence_mode_active = False
+        self._dock_start_pinned: Optional[bool] = None
+        self._auto_synced_vm_ids: set[str] = set()
+        self.tray_icon: Optional[QSystemTrayIcon] = None
+
+        try:
+            engine.ensure_windows_start_desktop_entry()
+        except Exception:
+            pass
 
         self.setWindowTitle("Mockingbird")
         self.resize(1080, 720)
@@ -393,11 +965,15 @@ class MockingbirdWindow(QMainWindow):
         self._build_menus()
         self._build_ui()
         self._apply_theme_styles()
+        self._setup_windows_start_popup()
+        self._setup_tray_icon()
 
-        # Start single-instance Unix IPC listener so future double-clicks hand off cleanly
+        # Start single-instance Unix IPC listener so future double-clicks & dock Start Menu hand off cleanly
         self.ipc_server = SingleInstanceServer(self)
         self.ipc_server.open_file_requested.connect(self._on_ipc_open_file)
         self.ipc_server.raise_requested.connect(self._bring_to_front)
+        self.ipc_server.windows_start_requested.connect(self._toggle_windows_start_menu)
+        self.ipc_server.widget_action_requested.connect(self._on_widget_ipc_action)
         self.ipc_server.start()
 
         # Poll VM running states every 3 seconds
@@ -408,9 +984,13 @@ class MockingbirdWindow(QMainWindow):
 
         self._refresh_all()
 
-        # If Mockingbird was launched by double-clicking a Windows .exe / .msi / file
+        # If Mockingbird was launched by double-clicking a Windows .exe / .msi / file or via Plasma widget
         if initial_file:
             QTimer.singleShot(180, lambda: self._handle_open_windows_file(initial_file))
+        elif open_windows_start:
+            QTimer.singleShot(150, self._open_windows_start_menu)
+        elif start_minimized and self.tray_icon is not None:
+            QTimer.singleShot(50, self.hide)
 
     def _detect_dark_palette(self) -> bool:
         pal = QApplication.palette()
@@ -449,9 +1029,13 @@ class MockingbirdWindow(QMainWindow):
         file_menu.addAction(act_run_exe)
 
         file_menu.addSeparator()
+        act_tray = QAction("&Minimize to System Tray", self)
+        act_tray.triggered.connect(self._hide_to_tray)
+        file_menu.addAction(act_tray)
+
         act_quit = QAction("&Quit Mockingbird", self)
         act_quit.setShortcut("Ctrl+Q")
-        act_quit.triggered.connect(self.close)
+        act_quit.triggered.connect(self._quit_application)
         file_menu.addAction(act_quit)
 
         machine_menu = mb.addMenu("&Machine")
@@ -461,6 +1045,16 @@ class MockingbirdWindow(QMainWindow):
         machine_menu.addAction(act_refresh)
 
         win_menu = mb.addMenu("&Windows")
+        act_start_menu = QAction("Open Windows &Start Menu", self)
+        act_start_menu.setShortcut("Ctrl+Shift+S")
+        act_start_menu.triggered.connect(self._open_windows_start_menu)
+        win_menu.addAction(act_start_menu)
+
+        act_sync_apps = QAction("S&ync Windows Start Menu Apps", self)
+        act_sync_apps.triggered.connect(self._sync_default_windows_apps)
+        win_menu.addAction(act_sync_apps)
+
+        win_menu.addSeparator()
         act_coherence = QAction("&Coherence && Default File Handler", self)
         act_coherence.triggered.connect(lambda: self._switch_page(1))
         win_menu.addAction(act_coherence)
@@ -684,6 +1278,55 @@ class MockingbirdWindow(QMainWindow):
         dc_layout.addWidget(self.auto_boot_cb)
 
         layout.addWidget(default_card)
+
+        # Card 1b: Windows Start Menu on Goshawk Dock (Parallels-style Coherence integration)
+        dock_card = QFrame()
+        dock_card.setObjectName("card")
+        dk_layout = QVBoxLayout(dock_card)
+        dk_layout.setContentsMargins(18, 16, 18, 16)
+        dk_layout.setSpacing(10)
+
+        dk_title = QLabel("Windows Start Menu on Goshawk Dock")
+        dk_title.setObjectName("cardTitle")
+        dk_layout.addWidget(dk_title)
+
+        dk_sub = QLabel(
+            "Automatically adds a Windows Start Menu icon to Goshawk's dock / task manager while Coherence mode is active, "
+            "letting you search and launch installed Windows apps directly from the dock."
+        )
+        dk_sub.setObjectName("mutedText")
+        dk_sub.setWordWrap(True)
+        dk_layout.addWidget(dk_sub)
+
+        self.dock_start_cb = QCheckBox(
+            "Show Windows Start Menu icon on Goshawk's dock / task manager in Coherence mode"
+        )
+        self.dock_start_cb.setChecked(self.settings.show_windows_start_on_dock)
+        self.dock_start_cb.toggled.connect(self._on_dock_start_toggled)
+        dk_layout.addWidget(self.dock_start_cb)
+
+        self.dock_pin_perm_cb = QCheckBox(
+            "Keep Windows Start Menu icon permanently pinned on the dock (even when Windows is stopped)"
+        )
+        self.dock_pin_perm_cb.setChecked(self.settings.pin_windows_start_permanently)
+        self.dock_pin_perm_cb.toggled.connect(self._on_dock_pin_perm_toggled)
+        dk_layout.addWidget(self.dock_pin_perm_cb)
+
+        dk_btn_row = QHBoxLayout()
+        self.btn_open_win_start = QPushButton("Open Windows Start Menu")
+        self.btn_open_win_start.setObjectName("primaryBtn")
+        self.btn_open_win_start.clicked.connect(self._open_windows_start_menu)
+        self.btn_sync_win_apps = QPushButton("Sync Windows Apps")
+        self.btn_sync_win_apps.clicked.connect(self._sync_default_windows_apps)
+        self.win_apps_count_lbl = QLabel("")
+        self.win_apps_count_lbl.setObjectName("mutedText")
+        dk_btn_row.addWidget(self.btn_open_win_start)
+        dk_btn_row.addWidget(self.btn_sync_win_apps)
+        dk_btn_row.addSpacing(8)
+        dk_btn_row.addWidget(self.win_apps_count_lbl, 1)
+        dk_layout.addLayout(dk_btn_row)
+
+        layout.addWidget(dock_card)
 
         # Card 2: Drop / Launch a Windows File
         drop_card = QFrame()
@@ -909,6 +1552,32 @@ class MockingbirdWindow(QMainWindow):
         layout.addWidget(h_title)
         layout.addWidget(h_sub)
 
+        tray_card = QFrame()
+        tray_card.setObjectName("card")
+        tr_layout = QVBoxLayout(tray_card)
+        tr_layout.setContentsMargins(18, 16, 18, 16)
+        tr_layout.setSpacing(10)
+
+        tr_title = QLabel("Desktop & System Tray")
+        tr_title.setObjectName("cardTitle")
+        tr_layout.addWidget(tr_title)
+
+        self.minimize_to_tray_cb = QCheckBox(
+            "Minimize and close Mockingbird to the system tray (matching monotone taskbar icon)"
+        )
+        self.minimize_to_tray_cb.setChecked(self.settings.minimize_to_tray)
+        self.minimize_to_tray_cb.toggled.connect(self._on_minimize_to_tray_toggled)
+        tr_layout.addWidget(self.minimize_to_tray_cb)
+
+        tr_note = QLabel(
+            "When enabled, minimizing or closing Mockingbird keeps it quietly in the system tray so Coherence mode "
+            "and the Windows Start Menu stay instant. Use right-click → Quit Mockingbird (or Ctrl+Q) to exit completely."
+        )
+        tr_note.setObjectName("mutedText")
+        tr_note.setWordWrap(True)
+        tr_layout.addWidget(tr_note)
+        layout.addWidget(tray_card)
+
         caps_card = QFrame()
         caps_card.setObjectName("card")
         cc_layout = QVBoxLayout(caps_card)
@@ -1095,14 +1764,54 @@ class MockingbirdWindow(QMainWindow):
             if idx == 3:
                 self._refresh_host_caps()
 
-    def _bring_to_front(self) -> None:
+    def _bring_to_front(self, activation_token: str = "") -> None:
+        if isinstance(activation_token, str) and activation_token:
+            os.environ["XDG_ACTIVATION_TOKEN"] = activation_token
         self.showNormal()
         self.raise_()
         self.activateWindow()
+        wh = self.windowHandle()
+        if wh is not None:
+            wh.requestActivate()
 
     def _on_ipc_open_file(self, raw_path: str) -> None:
         self._bring_to_front()
         self._handle_open_windows_file(raw_path)
+
+    def _on_widget_ipc_action(self, msg: dict) -> None:
+        action = str(msg.get("action") or "")
+        token = str(msg.get("token") or "")
+        if action == "launch_quick":
+            self._launch_coherence_program(
+                str(msg.get("program") or ""),
+                str(msg.get("args") or ""),
+                str(msg.get("title") or "Windows App"),
+            )
+        elif action == "launch_app":
+            app_obj = msg.get("app")
+            if isinstance(app_obj, dict):
+                self._launch_synced_windows_app(app_obj)
+        elif action == "sync_apps":
+            vm = engine.get_default_windows_vm(self.settings)
+            if vm is not None:
+                self._sync_windows_apps(vm, silent=False)
+        elif action == "open_desktop":
+            self._open_default_windows_desktop()
+        elif action == "run_file":
+            self._bring_to_front(token)
+            self._pick_and_run_windows_file()
+        elif action == "exit_coherence":
+            self._exit_coherence_mode()
+        elif action == "start_vm":
+            vm = engine.get_default_windows_vm(self.settings)
+            if vm is not None and not engine.is_vm_running(vm):
+                try:
+                    engine.start_vm(vm, headless=True)
+                except Exception as exc:
+                    QMessageBox.warning(self, "Start Windows VM", str(exc))
+                self._refresh_all()
+        elif action == "shutdown_vm":
+            self._shutdown_default_windows_vm()
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if event.mimeData().hasUrls():
@@ -1159,6 +1868,8 @@ class MockingbirdWindow(QMainWindow):
 
         # Update Coherence page controls
         self._refresh_coherence_controls(win_vms, is_default)
+        self._sync_coherence_and_dock_state(win_vms)
+        self._refresh_tray_menu()
         self._refresh_host_caps()
 
     def _build_empty_vm_card(self) -> QFrame:
@@ -1265,11 +1976,7 @@ class MockingbirdWindow(QMainWindow):
 
             if vm.os_type == "windows":
                 b_coh = QPushButton("Start Coherence")
-                b_coh.clicked.connect(
-                    lambda _c=False, v=vm: self._start_coherence_worker(
-                        v, program="C:\\Windows\\explorer.exe", title="Windows Explorer"
-                    )
-                )
+                b_coh.clicked.connect(lambda _c=False, v=vm: self._enter_coherence_mode(v))
                 actions.addWidget(b_coh)
         else:
             b_open = QPushButton("Open Desktop")
@@ -1278,6 +1985,10 @@ class MockingbirdWindow(QMainWindow):
             actions.addWidget(b_open)
 
             if vm.os_type == "windows":
+                b_start_menu = QPushButton("Start Menu")
+                b_start_menu.clicked.connect(lambda _c=False, v=vm: self._open_windows_start_menu(v))
+                actions.addWidget(b_start_menu)
+
                 b_exp = QPushButton("Coherence Explorer")
                 b_exp.clicked.connect(
                     lambda _c=False, v=vm: self._start_coherence_worker(
@@ -1316,6 +2027,24 @@ class MockingbirdWindow(QMainWindow):
             self.default_handler_cb.setChecked(has_win and is_default)
             self.default_win_combo.setEnabled(has_win)
             self.auto_boot_cb.setEnabled(has_win)
+            self.dock_start_cb.setEnabled(has_win)
+            self.dock_start_cb.setChecked(self.settings.show_windows_start_on_dock)
+            self.dock_pin_perm_cb.setEnabled(has_win)
+            self.dock_pin_perm_cb.setChecked(self.settings.pin_windows_start_permanently)
+            self.btn_open_win_start.setEnabled(has_win)
+            is_syncing = self.sync_worker is not None and self.sync_worker.isRunning()
+            self.btn_sync_win_apps.setEnabled(has_win and not is_syncing)
+            self.btn_sync_win_apps.setText("Syncing…" if is_syncing else "Sync Windows Apps")
+            default_vm = engine.get_default_windows_vm(self.settings)
+            if default_vm is not None:
+                cached_apps = engine.load_cached_windows_apps(default_vm)
+                self.win_apps_count_lbl.setText(
+                    f"{len(cached_apps)} Windows app{'s' if len(cached_apps) != 1 else ''} synced"
+                    if cached_apps
+                    else "Not synced yet — syncs automatically when Coherence connects"
+                )
+            else:
+                self.win_apps_count_lbl.setText("")
             for b in self.quick_app_buttons:
                 b.setEnabled(has_win)
 
@@ -1389,20 +2118,33 @@ class MockingbirdWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Could Not Start VM", str(exc))
 
-    def _open_vm_desktop(self, vm: engine.VMProfile) -> None:
-        try:
-            engine.open_desktop_window(vm)
-        except Exception as exc:
-            QMessageBox.critical(self, "Could Not Open VM Desktop", str(exc))
+    def _open_vm_desktop(self, vm: engine.VMProfile, fullscreen: bool = False) -> None:
+        worker = OpenDesktopWorker(vm, fullscreen=fullscreen, parent=self)
+        worker.failed.connect(lambda err: QMessageBox.critical(self, "Could Not Open VM Desktop", err))
+        self._desktop_worker = worker
+        worker.start()
 
     def _shutdown_vm(self, vm: engine.VMProfile) -> None:
-        if not engine.send_acpi_shutdown(vm):
-            QMessageBox.information(
-                self,
-                "ACPI Shutdown",
-                f"Could not reach QMP socket for '{vm.name}'. Use Force Stop if the guest is unresponsive.",
+        if not engine.is_vm_running(vm):
+            self._refresh_all()
+            return
+        if self.tray_icon is not None:
+            self.tray_icon.showMessage(
+                f"Shutting down {vm.name}",
+                "Sending graceful shutdown command to guest OS…",
+                QSystemTrayIcon.MessageIcon.Information,
+                2500,
             )
-        QTimer.singleShot(1500, self._refresh_all)
+        worker = ShutdownVMWorker(vm, parent=self)
+        worker.finished_result.connect(self._on_shutdown_finished)
+        self._shutdown_worker = worker
+        worker.start()
+
+    def _on_shutdown_finished(self, vm_name: str, ok: bool, err: str) -> None:
+        self._refresh_all()
+        if not ok:
+            detail = err or f"Could not reach QMP or Windows Coherence for '{vm_name}'. Use Force Stop if unresponsive."
+            QMessageBox.information(self, "Shut Down VM", detail)
 
     def _force_stop_vm(self, vm: engine.VMProfile) -> None:
         reply = QMessageBox.question(
@@ -1550,20 +2292,38 @@ class MockingbirdWindow(QMainWindow):
         program: str = "",
         args: str = "",
         title: str = "",
+        start_app: Optional[dict] = None,
     ) -> None:
         if self.launch_worker is not None and self.launch_worker.isRunning():
             self.launch_worker.cancel()
             self.launch_worker.wait(1000)
 
         self._active_launch_vm = vm
-        target_name = file_path.name if file_path is not None else (title or Path(program).name)
+        self._coherence_mode_active = True
+        self._update_dock_start_pin()
+
+        if file_path is not None:
+            target_name = file_path.name
+        elif start_app is not None:
+            target_name = str(start_app.get("name") or "Windows App")
+        else:
+            target_name = title or Path(program).name
+
         self.launch_title.setText(f"Opening {target_name} in {vm.name} (Coherence Mode)")
         self.launch_detail.setText("Preparing Windows Coherence session…")
         self.launch_progress.setRange(0, 0)
         self.launch_cancel_btn.setVisible(True)
         self.launch_banner.setVisible(True)
 
-        worker = CoherenceLaunchWorker(vm, file_path=file_path, program=program, args=args, title=title, parent=self)
+        worker = CoherenceLaunchWorker(
+            vm,
+            file_path=file_path,
+            program=program,
+            args=args,
+            title=title,
+            start_app=start_app,
+            parent=self,
+        )
         worker.status_changed.connect(self.launch_detail.setText)
         worker.succeeded.connect(self._on_coherence_launch_ok)
         worker.failed.connect(self._on_coherence_launch_fail)
@@ -1571,11 +2331,20 @@ class MockingbirdWindow(QMainWindow):
         worker.start()
 
     def _on_coherence_launch_ok(self, msg: str) -> None:
+        self._coherence_mode_active = True
+        self._update_dock_start_pin()
         self.launch_detail.setText(msg)
         self.launch_progress.setRange(0, 100)
         self.launch_progress.setValue(100)
         self.launch_cancel_btn.setVisible(False)
         self._refresh_all()
+        if (
+            self._active_launch_vm is not None
+            and self._active_launch_vm.id not in self._auto_synced_vm_ids
+            and not engine.load_cached_windows_apps(self._active_launch_vm)
+        ):
+            self._auto_synced_vm_ids.add(self._active_launch_vm.id)
+            QTimer.singleShot(1500, lambda v=self._active_launch_vm: self._sync_windows_apps(v, silent=True))
         QTimer.singleShot(5000, lambda: self.launch_banner.setVisible(False))
 
     def _on_coherence_launch_fail(self, err: str) -> None:
@@ -1732,34 +2501,395 @@ class MockingbirdWindow(QMainWindow):
             "directly from your Goshawk desktop.",
         )
 
-    def closeEvent(self, event) -> None:
+    # ------------------------------------------------------------------
+    # System Tray (Monotone Icon), Minimize-to-Tray & Coherence Dock Start Menu
+    # ------------------------------------------------------------------
+
+    def _setup_windows_start_popup(self) -> None:
+        self.win_start_popup = WindowsStartMenuPopup(self._is_dark, parent=None)
+        self.win_start_popup.launch_quick_requested.connect(self._launch_coherence_program)
+        self.win_start_popup.launch_app_requested.connect(self._launch_synced_windows_app)
+        self.win_start_popup.run_file_requested.connect(self._pick_and_run_windows_file)
+        self.win_start_popup.sync_apps_requested.connect(self._sync_default_windows_apps)
+        self.win_start_popup.open_desktop_requested.connect(self._open_default_windows_desktop)
+        self.win_start_popup.open_mockingbird_requested.connect(self._bring_to_front)
+        self.win_start_popup.exit_coherence_requested.connect(self._exit_coherence_mode)
+        self.win_start_popup.shutdown_vm_requested.connect(self._shutdown_default_windows_vm)
+
+    def _setup_tray_icon(self) -> None:
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray_icon = None
+            return
+        tray = QSystemTrayIcon(build_monotone_tray_icon(self._is_dark), self)
+        tray.setToolTip("Mockingbird — Windows Coherence & VMs")
+        tray.activated.connect(self._on_tray_activated)
+        self.tray_menu = QMenu()
+        tray.setContextMenu(self.tray_menu)
+        self.tray_icon = tray
+        self._refresh_tray_menu()
+        tray.show()
+
+    def _refresh_tray_menu(self) -> None:
+        if self.tray_icon is None:
+            return
+        self.tray_menu.clear()
+        win_vm = engine.get_default_windows_vm(self.settings)
+
+        act_toggle = QAction(
+            "Hide Mockingbird" if self.isVisible() else "Show Mockingbird",
+            self.tray_menu,
+        )
+        act_toggle.triggered.connect(self._toggle_tray_visibility)
+        self.tray_menu.addAction(act_toggle)
+
+        if win_vm is not None:
+            act_ws = QAction(f"Windows Start Menu ({win_vm.name})", self.tray_menu)
+            act_ws.triggered.connect(lambda: self._open_windows_start_menu(win_vm))
+            self.tray_menu.addAction(act_ws)
+
+            self.tray_menu.addSeparator()
+            if self._coherence_mode_active:
+                act_exit_coh = QAction("Exit Coherence Mode (Hide Dock Start Menu)", self.tray_menu)
+                act_exit_coh.triggered.connect(self._exit_coherence_mode)
+                self.tray_menu.addAction(act_exit_coh)
+            else:
+                act_enter_coh = QAction("Enter Coherence Mode (Show Dock Start Menu)", self.tray_menu)
+                act_enter_coh.triggered.connect(lambda: self._enter_coherence_mode(win_vm))
+                self.tray_menu.addAction(act_enter_coh)
+
+            act_desk = QAction(f"Open {win_vm.name} Desktop", self.tray_menu)
+            act_desk.triggered.connect(lambda: self._open_vm_desktop(win_vm))
+            self.tray_menu.addAction(act_desk)
+
+            act_exe = QAction("Run Windows File (.exe / .msi)…", self.tray_menu)
+            act_exe.triggered.connect(self._pick_and_run_windows_file)
+            self.tray_menu.addAction(act_exe)
+
+            act_sync = QAction("Sync Windows Start Menu Apps", self.tray_menu)
+            act_sync.triggered.connect(lambda: self._sync_windows_apps(win_vm, silent=False))
+            self.tray_menu.addAction(act_sync)
+
+        self.tray_menu.addSeparator()
+        act_quit = QAction("Quit Mockingbird", self.tray_menu)
+        act_quit.triggered.connect(self._quit_application)
+        self.tray_menu.addAction(act_quit)
+
+    def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            self._toggle_tray_visibility()
+
+    def _toggle_tray_visibility(self) -> None:
+        if self.isVisible() and not self.isMinimized():
+            self._hide_to_tray(show_notice=False)
+        else:
+            self._bring_to_front()
+        self._refresh_tray_menu()
+
+    def _hide_to_tray(self, show_notice: bool = True) -> None:
+        if self.tray_icon is None:
+            self.showMinimized()
+            return
+        self.hide()
+        self._refresh_tray_menu()
+        if show_notice and not self.settings.hide_to_tray_note_shown:
+            self.settings.hide_to_tray_note_shown = True
+            engine.save_settings(self.settings)
+            self.tray_icon.showMessage(
+                "Mockingbird minimized to system tray",
+                "Coherence mode and the Windows Start Menu stay active in the background. Right-click the tray icon to quit.",
+                QSystemTrayIcon.MessageIcon.Information,
+                4000,
+            )
+
+    def _on_minimize_to_tray_toggled(self, checked: bool) -> None:
+        self.settings.minimize_to_tray = bool(checked)
+        engine.save_settings(self.settings)
+
+    def _on_dock_start_toggled(self, checked: bool) -> None:
+        if self._suppress_default_toggle:
+            return
+        self.settings.show_windows_start_on_dock = bool(checked)
+        engine.save_settings(self.settings)
+        self._update_dock_start_pin(force=True)
+
+    def _on_dock_pin_perm_toggled(self, checked: bool) -> None:
+        if self._suppress_default_toggle:
+            return
+        self.settings.pin_windows_start_permanently = bool(checked)
+        engine.save_settings(self.settings)
+        self._update_dock_start_pin(force=True)
+
+    def _sync_coherence_and_dock_state(self, win_vms: list[engine.VMProfile]) -> None:
+        running_win = [v for v in win_vms if engine.is_vm_running(v)]
+        if not running_win:
+            self._coherence_mode_active = False
+        else:
+            for v in running_win:
+                if v.coherence_enabled and engine.is_rdp_port_open(v, timeout=0.18):
+                    self._coherence_mode_active = True
+                    if v.id not in self._auto_synced_vm_ids and not engine.load_cached_windows_apps(v):
+                        self._auto_synced_vm_ids.add(v.id)
+                        QTimer.singleShot(800, lambda vm_obj=v: self._sync_windows_apps(vm_obj, silent=True))
+                    break
+        self._update_dock_start_pin()
+
+    def _update_dock_start_pin(self, force: bool = False) -> None:
+        has_win = bool(engine.get_windows_vms())
+        should_pin = has_win and (
+            self.settings.pin_windows_start_permanently
+            or (self.settings.show_windows_start_on_dock and self._coherence_mode_active)
+        )
+        # Never touch the user's dock on initial startup if we aren't trying to pin anything
+        if not force and self._dock_start_pinned is None and not should_pin:
+            self._dock_start_pinned = False
+            return
+        if not force and should_pin == self._dock_start_pinned:
+            return
+        self._dock_start_pinned = should_pin
+        engine.set_dock_windows_start_pinned(should_pin)
+
+    def _enter_coherence_mode(self, vm: engine.VMProfile) -> None:
+        self._coherence_mode_active = True
+        self._update_dock_start_pin(force=True)
+        self._refresh_tray_menu()
+        self._start_coherence_worker(
+            vm,
+            program="C:\\Windows\\explorer.exe",
+            title="Windows Explorer",
+        )
+
+    def _exit_coherence_mode(self) -> None:
+        self._coherence_mode_active = False
+        self.win_start_popup.hide()
+        self._update_dock_start_pin(force=True)
+        self._refresh_tray_menu()
+        vm = engine.get_default_windows_vm(self.settings)
+        if vm is not None and engine.is_vm_running(vm):
+            self._open_vm_desktop(vm)
+
+    def _toggle_windows_start_menu(self, activation_token: str = "") -> None:
+        if self.win_start_popup.isVisible():
+            self.win_start_popup.hide()
+        else:
+            self._open_windows_start_menu(activation_token=activation_token)
+
+    def _open_windows_start_menu(
+        self,
+        vm: Optional[engine.VMProfile] = None,
+        activation_token: str = "",
+    ) -> None:
+        token = activation_token if isinstance(activation_token, str) else ""
+        target_vm = vm if isinstance(vm, engine.VMProfile) else engine.get_default_windows_vm(self.settings)
+        if target_vm is None:
+            self._bring_to_front(token)
+            QMessageBox.information(
+                self,
+                "No Windows VM Installed",
+                "Create a Windows 11 or Windows 10 VM in Mockingbird first to use the Windows Start Menu.",
+            )
+            self._open_new_vm_preset("windows11")
+            return
+
+        running = engine.is_vm_running(target_vm)
+        rdp_ready = running and engine.is_rdp_port_open(target_vm, timeout=0.25)
+        apps = engine.load_cached_windows_apps(target_vm)
+        syncing = self.sync_worker is not None and self.sync_worker.isRunning()
+        self.win_start_popup.set_state(target_vm.name, running, rdp_ready, apps, syncing=syncing)
+        self.win_start_popup.show_near_dock(activation_token=activation_token)
+
+        # If Coherence is already ready and we haven't synced apps yet, auto-sync right away
+        if rdp_ready and not apps and not syncing:
+            self._sync_windows_apps(target_vm, silent=True)
+
+    def _sync_default_windows_apps(self) -> None:
+        vm = engine.get_default_windows_vm(self.settings)
+        if vm is None:
+            QMessageBox.information(self, "No Windows VM", "Create a Windows VM first to sync its Start Menu apps.")
+            return
+        self._sync_windows_apps(vm, silent=False)
+
+    def _sync_windows_apps(self, vm: engine.VMProfile, silent: bool = False) -> None:
+        if self.sync_worker is not None and self.sync_worker.isRunning():
+            return
+        if not engine.find_freerdp_bin():
+            if not silent:
+                QMessageBox.warning(
+                    self,
+                    "FreeRDP Required",
+                    "Install FreeRDP in Host & Settings to sync Windows Start Menu apps.",
+                )
+            return
+        self._sync_silent = silent
+        worker = SyncWindowsAppsWorker(vm, parent=self)
+        worker.synced.connect(self._on_windows_apps_synced)
+        worker.failed.connect(self._on_windows_apps_sync_failed)
+        self.sync_worker = worker
+        worker.start()
+
+        if self.win_start_popup.isVisible():
+            running = engine.is_vm_running(vm)
+            rdp_ready = running and engine.is_rdp_port_open(vm, timeout=0.2)
+            self.win_start_popup.set_state(
+                vm.name, running, rdp_ready, engine.load_cached_windows_apps(vm), syncing=True
+            )
+        self._refresh_coherence_controls(engine.get_windows_vms(), engine.is_mockingbird_default_for_windows_files())
+
+    def _on_windows_apps_synced(self, vm_id: str, apps: list) -> None:
+        vm = engine.find_vm(vm_id) or engine.get_default_windows_vm(self.settings)
+        if vm is not None and self.win_start_popup.isVisible():
+            running = engine.is_vm_running(vm)
+            rdp_ready = running and engine.is_rdp_port_open(vm, timeout=0.2)
+            self.win_start_popup.set_state(vm.name, running, rdp_ready, apps, syncing=False)
+        self._refresh_all()
+        if not getattr(self, "_sync_silent", True) and self.tray_icon is not None:
+            self.tray_icon.showMessage(
+                "Windows Start Menu Synced",
+                f"Found {len(apps)} Windows apps ready to launch from Goshawk's dock.",
+                QSystemTrayIcon.MessageIcon.Information,
+                3500,
+            )
+
+    def _on_windows_apps_sync_failed(self, err: str) -> None:
+        vm = engine.get_default_windows_vm(self.settings)
+        if vm is not None and self.win_start_popup.isVisible():
+            running = engine.is_vm_running(vm)
+            rdp_ready = running and engine.is_rdp_port_open(vm, timeout=0.2)
+            self.win_start_popup.set_state(
+                vm.name, running, rdp_ready, engine.load_cached_windows_apps(vm), syncing=False
+            )
+        self._refresh_all()
+        if not getattr(self, "_sync_silent", True):
+            QMessageBox.warning(self, "Windows Start Menu Sync", err)
+
+    def _launch_synced_windows_app(self, app: dict) -> None:
+        vm = engine.get_default_windows_vm(self.settings)
+        if vm is None:
+            return
+        if not engine.find_freerdp_bin():
+            self._bring_to_front()
+            QMessageBox.warning(
+                self,
+                "FreeRDP Required",
+                "Install FreeRDP in Host & Settings to launch Windows apps in Coherence Mode.",
+            )
+            return
+        self._start_coherence_worker(vm, start_app=app)
+
+    def _open_default_windows_desktop(self) -> None:
+        vm = engine.get_default_windows_vm(self.settings)
+        if vm is not None:
+            self._open_vm_desktop(vm)
+
+    def _shutdown_default_windows_vm(self) -> None:
+        vm = engine.get_default_windows_vm(self.settings)
+        if vm is not None:
+            self._shutdown_vm(vm)
+
+    def changeEvent(self, event) -> None:
+        if (
+            event.type() == QEvent.Type.WindowStateChange
+            and self.isMinimized()
+            and self.settings.minimize_to_tray
+            and self.tray_icon is not None
+            and not self._quitting
+        ):
+            QTimer.singleShot(0, lambda: self._hide_to_tray(show_notice=True))
+        super().changeEvent(event)
+
+    def _quit_application(self) -> None:
+        self._quitting = True
+        self.win_start_popup.hide()
+        if not self.settings.pin_windows_start_permanently:
+            self._coherence_mode_active = False
+            self._update_dock_start_pin(force=True)
         self.poll_timer.stop()
         if self.launch_worker is not None and self.launch_worker.isRunning():
             self.launch_worker.cancel()
             self.launch_worker.wait(500)
+        if self.sync_worker is not None and self.sync_worker.isRunning():
+            self.sync_worker.wait(500)
         self.ipc_server.stop()
         self.ipc_server.wait(800)
+        if self.tray_icon is not None:
+            self.tray_icon.hide()
+        QApplication.quit()
+
+    def closeEvent(self, event) -> None:
+        if not self._quitting and self.settings.minimize_to_tray and self.tray_icon is not None:
+            event.ignore()
+            self._hide_to_tray(show_notice=True)
+            return
+        self._quit_application()
         super().closeEvent(event)
 
 
 def main() -> int:
-    initial_file = ""
-    for arg in sys.argv[1:]:
-        if not arg.startswith("-"):
-            initial_file = normalize_cli_path(arg)
-            break
+    import base64
 
-    # If Mockingbird is already open, hand the file/raise event to the running instance immediately
-    if send_to_existing_instance(initial_file):
+    initial_file = ""
+    open_windows_start = False
+    start_minimized = False
+    initial_widget_msg: Optional[dict] = None
+
+    args = sys.argv[1:]
+    idx = 0
+    while idx < len(args):
+        arg = args[idx]
+        if arg == "--windows-start":
+            open_windows_start = True
+        elif arg in ("--minimized", "--tray"):
+            start_minimized = True
+        elif arg == "--run-file":
+            initial_widget_msg = {"action": "run_file"}
+        elif arg == "--launch-quick" and idx + 1 < len(args):
+            idx += 1
+            try:
+                data = json.loads(base64.b64decode(args[idx]).decode("utf-8"))
+                initial_widget_msg = {
+                    "action": "launch_quick",
+                    "program": data.get("program", ""),
+                    "args": data.get("args", ""),
+                    "title": data.get("title", "Windows App"),
+                }
+            except Exception:
+                pass
+        elif arg == "--launch-app" and idx + 1 < len(args):
+            idx += 1
+            try:
+                app_data = json.loads(base64.b64decode(args[idx]).decode("utf-8"))
+                initial_widget_msg = {"action": "launch_app", "app": app_data}
+            except Exception:
+                pass
+        elif not arg.startswith("-") and not initial_file:
+            initial_file = normalize_cli_path(arg)
+        idx += 1
+
+    # If Mockingbird is already open, hand the request to the running instance immediately
+    if open_windows_start:
+        if send_to_existing_instance(action="toggle_windows_start"):
+            return 0
+    elif initial_widget_msg is None and send_to_existing_instance(initial_file):
         return 0
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationDisplayName(APP_NAME)
     app.setDesktopFileName("mockingbird")
+    if QSystemTrayIcon.isSystemTrayAvailable():
+        app.setQuitOnLastWindowClosed(False)
 
-    win = MockingbirdWindow(initial_file=initial_file)
-    win.show()
+    win = MockingbirdWindow(
+        initial_file=initial_file,
+        open_windows_start=open_windows_start,
+        start_minimized=start_minimized,
+    )
+    if initial_widget_msg is not None:
+        QTimer.singleShot(250, lambda m=initial_widget_msg: win._on_widget_ipc_action(m))
+    if not (open_windows_start or start_minimized) or win.tray_icon is None:
+        win.show()
     return app.exec()
 
 
